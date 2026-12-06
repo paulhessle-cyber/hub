@@ -257,7 +257,7 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
 <script>
 "use strict";
-const VERSION = "1.3";
+const VERSION = "1.4";
 const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
 const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
 const TWODO_URL = "https://twodo.screaminge.co.uk";
@@ -317,11 +317,32 @@ async function getJSON(url, opts) {
     return await r.json();
   } finally { clearTimeout(t); }
 }
+/* ---------- sign-in (SharedRota's Firebase) ----------
+   Firebase has to be started before anything asks it who is signed in. */
+let fbAuth = null;
+try {
+  firebase.initializeApp(firebaseConfig);
+  fbAuth = firebase.auth();
+} catch (e) {
+  console.error("Firebase didn't start:", e);
+}
+let authReadyResolve;
+const authReady = new Promise((r) => { authReadyResolve = r; });   // settles once Firebase knows who's signed in
+if (!fbAuth) authReadyResolve();
+function currentUser() { return fbAuth ? fbAuth.currentUser : null; }
+
 async function helper(path) {
-  const user = firebase.auth().currentUser;
-  if (!user) throw new Error("signed out");
+  await authReady;
+  const user = currentUser();
+  if (!user) { const e = new Error("signed out"); e.status = 401; throw e; }
   const token = await user.getIdToken();
   return getJSON(API + path, { headers: { Authorization: "Bearer " + token } });
+}
+function helperError(e, what) {
+  if (e && e.status === 401) return fbAuth ? "Sign in to see " + what + "." : "Sign-in couldn't start, so " + what + " can't load. Check your connection and reload.";
+  if (e && e.name === "AbortError") return "The Hub helper took too long to answer. Tap refresh to try again.";
+  if (e && e.status) return "The Hub helper had a problem (error " + e.status + "). Tap refresh to try again.";
+  return "Couldn't reach the Hub helper. Check your signal and tap refresh.";
 }
 
 /* ---------- places ---------- */
@@ -722,7 +743,6 @@ function dayLine(d, label) {
   return el("div", { class: "tmrw", style: "--rc:" + STAR_COLOURS[Math.round(d.stars || 0)] }, [
     el("div", { class: "tl" }, [el("b", { text: label }), stars(d.stars), el("span", { class: "word", text: STAR_WORDS[Math.round(d.stars || 0)] })]),
     el("div", { class: "td", text: "Surf " + range + (best && d.stars > 0 ? " · best around " + best.time + ", " + ftText(best.surf) + " at " + Math.round(best.period || 0) + "s, " + Math.round(best.windMph) + " mph " + (best.windFrom || "") + " " + windWord(best.windType) : "") }),
-    d.summary ? el("div", { class: "ts", text: d.summary }) : null,
   ]);
 }
 
@@ -793,7 +813,7 @@ async function loadFuel(w) {
     kids.push(el("div", { class: "foot", text: "Cheapest first. Prices from the GOV.UK Fuel Finder scheme, checked " + ago(d.pricesAt) + (d.stale ? " (may be out of date)" : "") + ". Tap a forecourt for directions." }));
     fill("fuel", kids);
   } catch (e) {
-    msg("fuel", e.status === 401 ? "Sign in again to see diesel prices." : "Couldn't reach the Hub helper on the droplet.", "err");
+    msg("fuel", helperError(e, "diesel prices"), "err");
   }
 }
 function prettyName(s) {
@@ -813,7 +833,7 @@ async function loadShopping() {
       el("div", { class: "chips" }, d.items.slice(0, 30).map((t) => el("span", { class: "chip", text: t }))),
     ]);
   } catch (e) {
-    msg("shop", e.status === 401 ? "Sign in again to see the shopping list." : "Couldn't reach the Hub helper on the droplet.", "err");
+    msg("shop", helperError(e, "the shopping list"), "err");
   }
 }
 
@@ -868,7 +888,11 @@ function listenFirebase() {
   if (listening) return;
   listening = true;
   const db = firebase.database();
-  const failed = (id) => () => msg(id, "Couldn't read SharedRota.", "err");
+  const failed = (id) => (err) => msg(id, "Couldn't read SharedRota (" + ((err && err.code) || "error") + "). Try signing out and back in.", "err");
+  setTimeout(() => {
+    if (rota === null || overrides === null) msg("rota", "SharedRota is slow to answer. Check your signal.");
+    if (birthdays === null) msg("bdays", "SharedRota is slow to answer. Check your signal.");
+  }, 15000);
   db.ref("rota").on("value", (s) => { rota = s.val() || {}; renderRota(); }, failed("rota"));
   db.ref("rotaOverrides").on("value", (s) => { overrides = s.val() || {}; renderRota(); }, failed("rota"));
   db.ref("birthdays").on("value", (s) => { birthdays = s.val() || {}; renderBirthdays(); }, failed("bdays"));
@@ -877,7 +901,7 @@ function listenFirebase() {
 /* ---------- page ---------- */
 function renderHeader() {
   const h = new Date().getHours();
-  const user = firebase.auth().currentUser;
+  const user = currentUser();
   const who = user && user.displayName ? ", " + user.displayName.split(" ")[0] : "";
   $("hello").textContent = (h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + who;
   $("today").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -896,22 +920,26 @@ async function loadPlaceData() {
   await Promise.all([loadWeather(w), loadFuel(w)]);
 }
 
-let lastLoad = 0;
+let lastLoad = 0, inFlight = 0;
 async function loadAll() {
   lastLoad = Date.now();
   renderHeader();
   renderRota(); renderBirthdays();
   const btn = $("refresh");
+  inFlight++;
   btn.classList.add("spin");
-  await Promise.all([loadPlaceData(), loadShopping(), loadSurf()]);
-  btn.classList.remove("spin");
+  try {
+    await Promise.allSettled([loadPlaceData(), loadShopping(), loadSurf()]);
+  } finally {
+    if (--inFlight === 0) btn.classList.remove("spin");
+  }
 }
 
 $("refresh").addEventListener("click", loadAll);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && firebase.auth().currentUser && Date.now() - lastLoad > 5 * 60 * 1000) loadAll();
+  if (document.visibilityState === "visible" && Date.now() - lastLoad > 5 * 60 * 1000) loadAll();
 });
-$("signOut").addEventListener("click", () => firebase.auth().signOut().then(() => location.reload()));
+$("signOut").addEventListener("click", () => { if (fbAuth) fbAuth.signOut().then(() => location.reload()); });
 $("ver").textContent = VERSION;
 $("twodoLink").href = TWODO_URL;
 $("rotaLink").href = ROTA_URL;
@@ -922,8 +950,9 @@ renderHeader();
 $("signinForm").addEventListener("submit", (e) => {
   e.preventDefault();
   $("signinErr").textContent = "";
+  if (!fbAuth) { $("signinErr").textContent = "Sign-in couldn't start. Check your connection and reload."; return; }
   $("signinBtn").disabled = true;
-  firebase.auth().signInWithEmailAndPassword($("email").value.trim(), $("password").value)
+  fbAuth.signInWithEmailAndPassword($("email").value.trim(), $("password").value)
     .catch((err) => {
       const c = err && err.code || "";
       $("signinErr").textContent = /wrong-password|user-not-found|invalid-credential|invalid-login/.test(c) ? "That email or password isn't right."
@@ -933,21 +962,27 @@ $("signinForm").addEventListener("submit", (e) => {
     .finally(() => { $("signinBtn").disabled = false; });
 });
 
-try {
-  firebase.initializeApp(firebaseConfig);
-  firebase.auth().onAuthStateChanged((user) => {
+let signedIn = null;   // null until Firebase has answered
+if (fbAuth) {
+  fbAuth.onAuthStateChanged((user) => {
+    const first = signedIn === null;
+    signedIn = !!user;
+    authReadyResolve();
     if (user) {
       $("signin").classList.remove("show");
       $("password").value = "";
+      renderHeader();
       listenFirebase();
-      loadAll();
+      if (!first) loadAll();   // just signed in, so fetch the parts that need it
     } else {
       $("signin").classList.add("show");
     }
   });
-} catch (e) {
-  document.body.prepend(el("div", { class: "err", style: "padding:16px", text: "Couldn't start. Check your connection and reload." }));
+} else {
+  msg("rota", "Couldn't start SharedRota. Check your connection and reload.", "err");
+  msg("bdays", "Couldn't start SharedRota. Check your connection and reload.", "err");
 }
+loadAll();   // weather and surf don't need sign-in, so start straight away
 </script>
 </body>
 </html>
