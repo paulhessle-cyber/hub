@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14161B" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Hub">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Hub</title>
+<style>
+:root {
+  --bg: #F4F1EA; --surface: #FFFFFF; --surface-2: #F8F6F1; --ink: #1C1D21; --muted: #6B6E78; --line: #E6E1D6;
+  --accent: #1F5FD1; --good: #0B7A52; --warn: #B4570B; --bad: #C2333F;
+  --weather: #2F6FDB; --surf: #0A7C8C; --fuel: #0B7A52; --rota: #7B3FB5; --bday: #D62F64; --shop: #B4570B;
+  --radius: 20px; --shadow: 0 1px 2px rgba(28,29,33,.05), 0 6px 20px rgba(28,29,33,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161B; --surface: #1E2129; --surface-2: #252934; --ink: #F1F0EC; --muted: #9DA1AD; --line: #2E3340;
+    --accent: #7FA6FF; --good: #4CC38A; --warn: #F0A35B; --bad: #FF7A85;
+    --weather: #7FA6FF; --surf: #4FC7D6; --fuel: #4CC38A; --rota: #B98AF0; --bday: #FF7AA4; --shop: #F0A35B;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.wrap { max-width: 560px; margin: 0 auto; padding: 18px 16px 40px; }
+
+/* header */
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 6px 2px 16px; }
+.hello { font-size: 30px; font-weight: 750; letter-spacing: -.02em; margin: 0; }
+.today { color: var(--muted); font-size: 15px; margin-top: 2px; }
+.iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; flex: none; }
+.iconbtn svg { width: 20px; height: 20px; }
+.iconbtn.spin svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.placebar { position: relative; margin-bottom: 14px; }
+.placebar select {
+  width: 100%; appearance: none; -webkit-appearance: none; border: 0; border-radius: 14px;
+  background: var(--surface); box-shadow: var(--shadow); padding: 13px 44px 13px 44px; font-weight: 600; font-size: 16px;
+}
+.placebar .pin, .placebar .chev { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted); }
+.placebar .pin { left: 15px; width: 18px; height: 18px; color: var(--accent); }
+.placebar .chev { right: 16px; width: 16px; height: 16px; }
+.placenote { color: var(--muted); font-size: 13px; margin: -6px 4px 14px; min-height: 1em; }
+
+/* cards */
+.card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 16px 14px; margin-bottom: 14px; }
+.card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.card h2 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.card h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.card h2 a { color: var(--accent); text-decoration: none; }
+.empty { color: var(--muted); font-size: 15px; }
+.err { color: var(--bad); font-size: 15px; }
+
+/* weather */
+.now { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.now .big { font-size: 46px; font-weight: 300; letter-spacing: -.03em; line-height: 1; }
+.now .emo { font-size: 40px; line-height: 1; }
+.now .desc { font-weight: 600; }
+.now .sub { color: var(--muted); font-size: 14px; }
+.sun { display: flex; gap: 18px; color: var(--muted); font-size: 14px; margin: -4px 0 12px; }
+.sun b { color: var(--ink); font-weight: 650; }
+.hours { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -16px 10px; padding: 0 16px 2px; scroll-padding-inline: 16px; scroll-snap-type: x proximity; }
+.hours::-webkit-scrollbar { display: none; }
+.hour { flex: none; width: 54px; background: var(--surface-2); border-radius: 12px; padding: 8px 4px; text-align: center; scroll-snap-align: start; }
+.hour .h { font-size: 12px; font-weight: 650; color: var(--muted); }
+.hour .e { font-size: 20px; margin: 3px 0 1px; }
+.hour .t { font-weight: 650; font-size: 15px; }
+.hour .r { font-size: 11.5px; color: var(--weather); font-weight: 600; }
+.hour.nowh { background: color-mix(in srgb, var(--weather) 14%, var(--surface-2)); }
+.hour.nowh .h { color: var(--weather); }
+.hour.sunh { width: 62px; background: color-mix(in srgb, #F0A35B 16%, var(--surface-2)); }
+.hour.sunh .t { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+@media (prefers-color-scheme: dark) { .seg button.on { background: var(--line); } }
+.surfhead { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.rate { font-size: 14px; font-weight: 800; padding: 6px 12px; border-radius: 10px; color: #fff; background: var(--rc); letter-spacing: .01em; }
+.surfhead .best { font-size: 14px; color: var(--muted); }
+.surfhead .best b { color: var(--ink); }
+.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.slot { background: var(--surface-2); border-radius: 14px; padding: 12px 6px 10px; text-align: center; position: relative; overflow: hidden; }
+.slot::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--rc, transparent); }
+.slot.past { opacity: .5; }
+.slot .h { font-size: 13px; font-weight: 700; }
+.slot .ft { font-size: 20px; font-weight: 750; letter-spacing: -.01em; margin-top: 2px; }
+.slot .p { font-size: 12px; color: var(--muted); }
+.slot .w { font-size: 13px; font-weight: 650; margin-top: 4px; }
+.slot .wt { font-size: 11.5px; font-weight: 650; }
+.stars { color: var(--line); font-size: 13px; letter-spacing: 1px; }
+.stars b { color: #E9A23B; font-weight: 400; }
+.tmrw { background: var(--surface-2); border-radius: 14px; padding: 11px 12px; border-left: 4px solid var(--rc); }
+.tmrw .tl { display: flex; align-items: center; gap: 8px; }
+.tmrw .word { color: var(--muted); font-size: 13px; font-weight: 600; }
+.tmrw .td { font-size: 14px; margin-top: 3px; }
+.tmrw .ts { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.foot a { color: var(--accent); text-decoration: none; }
+.foot.warn { color: var(--warn); }
+.arrow { display: inline-block; line-height: 1; }
+.good-w { color: var(--good); } .ok-w { color: var(--muted); } .bad-w { color: var(--bad); }
+.days { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.day { background: var(--surface-2); border-radius: 14px; padding: 10px 8px; text-align: center; }
+.day .n { font-size: 13px; font-weight: 700; }
+.day .e { font-size: 28px; margin: 4px 0 2px; }
+.day .t { font-weight: 650; }
+.day .t span { color: var(--muted); font-weight: 500; }
+.day .r { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+/* lists */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; padding-top: 2px; }
+.rows .main { flex: 1; min-width: 0; }
+.rows .title { font-weight: 600; overflow-wrap: anywhere; }
+.rows .meta { color: var(--muted); font-size: 13.5px; }
+.badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); white-space: nowrap; }
+.price { font-size: 20px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; text-align: right; }
+.price small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.cheapest .price { color: var(--good); }
+a.rowlink { color: inherit; text-decoration: none; display: contents; }
+.more { margin-top: 8px; border: 0; background: none; color: var(--accent); font-weight: 600; padding: 6px 0; }
+.foot { color: var(--muted); font-size: 12px; margin-top: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--surface-2); border-radius: 999px; padding: 6px 11px; font-size: 14.5px; }
+.summary { font-weight: 650; margin-bottom: 10px; }
+
+/* sheets */
+.veil { position: fixed; inset: 0; background: rgba(10,12,16,.45); display: none; align-items: flex-end; justify-content: center; z-index: 20; }
+.veil.show { display: flex; }
+.sheet { width: 100%; max-width: 560px; background: var(--bg); border-radius: 22px 22px 0 0; padding: 18px 16px calc(22px + env(safe-area-inset-bottom)); max-height: 85vh; overflow: auto; }
+.sheet h3 { margin: 0 0 12px; font-size: 20px; }
+.sheet .row { display: flex; gap: 8px; }
+.field { width: 100%; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 13px; font-size: 16px; }
+.btn { border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 650; background: var(--accent); color: #fff; }
+.btn.ghost { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.btn.danger { background: none; color: var(--bad); padding: 8px 10px; }
+.btn:disabled { opacity: .5; }
+.sheet .rows li button.pickrow { all: unset; display: block; width: 100%; cursor: pointer; }
+.sheet .close { margin-top: 14px; width: 100%; }
+.hint { color: var(--muted); font-size: 13.5px; margin: 8px 2px 10px; }
+
+/* sign in */
+.signin { position: fixed; inset: 0; background: var(--bg); z-index: 30; display: none; align-items: center; justify-content: center; padding: 24px; }
+.signin.show { display: flex; }
+.signin form { width: 100%; max-width: 360px; display: grid; gap: 10px; }
+.signin h1 { margin: 0 0 4px; font-size: 28px; }
+.signin p { margin: 0 0 8px; color: var(--muted); }
+.signin .err { min-height: 1.2em; font-size: 14px; }
+.ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; }
+.ver button { border: 0; background: none; color: var(--accent); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="signin" id="signin">
+  <form id="signinForm" autocomplete="on">
+    <h1>Hub</h1>
+    <p>Sign in with your SharedRota login.</p>
+    <input class="field" id="email" type="email" placeholder="Email" autocomplete="username" required>
+    <input class="field" id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="btn" id="signinBtn" type="submit">Sign in</button>
+    <div class="err" id="signinErr"></div>
+  </form>
+</div>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1 class="hello" id="hello">Hello</h1>
+      <div class="today" id="today"></div>
+    </div>
+    <button class="iconbtn" id="refresh" aria-label="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </div>
+
+  <div class="placebar">
+    <svg class="pin" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+    <select id="place" aria-label="Place"></select>
+    <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+  </div>
+  <div class="placenote" id="placeNote"></div>
+
+  <section class="card" style="--c: var(--weather)">
+    <h2><span class="dot"></span>Weather <span class="right" id="wxWhere"></span></h2>
+    <div id="weather"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="card" style="--c: var(--surf)">
+    <h2><span class="dot"></span>Surf today <span class="right seg" id="surfSeg"></span></h2>
+    <div id="surf"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="card" style="--c: var(--fuel)">
+    <h2><span class="dot"></span>Diesel within 5 miles <span class="right" id="fuelCount"></span></h2>
+    <div id="fuel"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="card" style="--c: var(--rota)">
+    <h2><span class="dot"></span>Rota, next 3 days <span class="right"><a id="rotaLink" href="#" target="_blank" rel="noopener">Open</a></span></h2>
+    <div id="rota"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="card" style="--c: var(--bday)">
+    <h2><span class="dot"></span>Birthdays, next 3 days</h2>
+    <div id="bdays"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="card" style="--c: var(--shop)">
+    <h2><span class="dot"></span>Shopping list <span class="right"><a id="twodoLink" href="#" target="_blank" rel="noopener">Open Two-Do</a></span></h2>
+    <div id="shop"><div class="empty">Loading…</div></div>
+  </section>
+
+  <div class="ver">Hub <span id="ver"></span> · <button id="signOut">Sign out</button></div>
+</div>
+
+<div class="veil" id="addVeil">
+  <div class="sheet" role="dialog" aria-label="Add a place">
+    <h3>Add a place</h3>
+    <form class="row" id="addForm">
+      <input class="field" id="addQuery" placeholder="Town, village or postcode" autocomplete="off" enterkeyhint="search">
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <div class="hint" id="addHint">For example York, Pocklington or YO42 2NR.</div>
+    <ul class="rows" id="addResults"></ul>
+    <button class="btn ghost close" data-close>Cancel</button>
+  </div>
+</div>
+
+<div class="veil" id="manageVeil">
+  <div class="sheet" role="dialog" aria-label="Your places">
+    <h3>Your places</h3>
+    <ul class="rows" id="manageList"></ul>
+    <button class="btn ghost close" data-close>Done</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-database-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
+<script>
+"use strict";
+const VERSION = "1.3";
+const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
+const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
+const TWODO_URL = "https://twodo.screaminge.co.uk";
+const RADIUS_MILES = 5;
+const DAYS = 3;                                           // today and the next two days
+const firebaseConfig = {
+  apiKey: "AIzaSyB2bPJ5v4p10BqgSg_3y2_D1bwetmcPXi0",
+  authDomain: "shared-rota.firebaseapp.com",
+  databaseURL: "https://shared-rota-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "shared-rota",
+  storageBucket: "shared-rota.firebasestorage.app",
+  messagingSenderId: "632941830643",
+  appId: "1:632941830643:web:e4eafb14ac067862bbb286"
+};
+
+/* ---------- small helpers ---------- */
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, kids) {
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    if (k === "class") n.className = attrs[k];
+    else if (k === "text") n.textContent = attrs[k];
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), attrs[k]);
+    else if (attrs[k] !== null && attrs[k] !== undefined) n.setAttribute(k, attrs[k]);
+  }
+  for (const c of [].concat(kids || [])) if (c !== null && c !== undefined && c !== false) n.append(c.nodeType ? c : String(c));
+  return n;
+}
+function fill(id, kids) { const n = $(id); n.replaceChildren(...[].concat(kids)); }
+function msg(id, text, cls) { fill(id, el("div", { class: cls || "empty", text })); }
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+function pad(n) { return String(n).padStart(2, "0"); }
+function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function addDays(d, n) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; }
+function nextDays() { const t = new Date(); return Array.from({ length: DAYS }, (_, i) => addDays(t, i)); }
+function dayName(d, i) {
+  if (i === 0) return "Today";
+  if (i === 1) return "Tomorrow";
+  return d.toLocaleDateString("en-GB", { weekday: "long" });
+}
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+  const d = Math.round(h / 24);
+  return d + (d === 1 ? " day ago" : " days ago");
+}
+async function getJSON(url, opts) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, Object.assign({ signal: ctl.signal }, opts || {}));
+    if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function helper(path) {
+  const user = firebase.auth().currentUser;
+  if (!user) throw new Error("signed out");
+  const token = await user.getIdToken();
+  return getJSON(API + path, { headers: { Authorization: "Bearer " + token } });
+}
+
+/* ---------- places ---------- */
+let places = lsGet("hub:places", []);
+let selected = lsGet("hub:selected", "here");
+let where = null;   // { lat, lon, name, here }
+
+function renderPlaces() {
+  const s = $("place");
+  const opts = [el("option", { value: "here", text: "Current location" })];
+  for (const p of places) opts.push(el("option", { value: p.id, text: p.name }));
+  opts.push(el("option", { value: "-", disabled: "", text: "──────────" }));
+  opts.push(el("option", { value: "add", text: "＋ Add a place…" }));
+  if (places.length) opts.push(el("option", { value: "manage", text: "Edit or delete places…" }));
+  s.replaceChildren(...opts);
+  if (selected !== "here" && !places.some((p) => p.id === selected)) selected = "here";
+  s.value = selected;
+}
+
+$("place").addEventListener("change", (e) => {
+  const v = e.target.value;
+  if (v === "add") { e.target.value = selected; openSheet("addVeil"); setTimeout(() => $("addQuery").focus(), 50); return; }
+  if (v === "manage") { e.target.value = selected; renderManage(); openSheet("manageVeil"); return; }
+  selected = v; lsSet("hub:selected", selected);
+  loadPlaceData();
+});
+
+function openSheet(id) { $(id).classList.add("show"); }
+function closeSheets() { document.querySelectorAll(".veil").forEach((v) => v.classList.remove("show")); }
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeSheets));
+document.querySelectorAll(".veil").forEach((v) => v.addEventListener("click", (e) => { if (e.target === v) closeSheets(); }));
+
+const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+const OUTCODE = /^[A-Z]{1,2}\d[A-Z\d]?$/i;
+
+$("addForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("addQuery").value.trim();
+  if (!q) return;
+  $("addHint").textContent = "Searching…";
+  $("addResults").replaceChildren();
+  try {
+    let found = [];
+    if (POSTCODE.test(q)) {
+      const d = await getJSON("https://api.postcodes.io/postcodes/" + encodeURIComponent(q));
+      const r = d.result;
+      found.push({ name: r.postcode + (r.admin_ward ? ", " + r.admin_ward : ""), detail: r.admin_district || "", lat: r.latitude, lon: r.longitude });
+    } else if (OUTCODE.test(q)) {
+      const d = await getJSON("https://api.postcodes.io/outcodes/" + encodeURIComponent(q));
+      const r = d.result;
+      found.push({ name: r.outcode, detail: (r.admin_district || []).join(", "), lat: r.latitude, lon: r.longitude });
+    } else {
+      const d = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=" + encodeURIComponent(q));
+      const all = d.results || [];
+      const uk = all.filter((r) => r.country_code === "GB");
+      found = (uk.length ? uk : all).map((r) => ({
+        name: r.name,
+        detail: [r.admin2, r.admin1, r.country_code !== "GB" ? r.country : ""].filter(Boolean).join(", "),
+        lat: r.latitude, lon: r.longitude,
+      }));
+    }
+    if (!found.length) { $("addHint").textContent = "Nothing found. Try another spelling or a postcode."; return; }
+    $("addHint").textContent = "Tap the right one to add it.";
+    $("addResults").replaceChildren(...found.map((f) => el("li", null, el("button", {
+      class: "pickrow", type: "button",
+      onclick: () => addPlace(f),
+    }, [el("div", { class: "title", text: f.name }), el("div", { class: "meta", text: f.detail })]))));
+  } catch (err) {
+    $("addHint").textContent = err.status === 404 ? "That postcode wasn't found." : "Couldn't search just now. Check your signal and try again.";
+  }
+});
+
+function addPlace(f) {
+  const p = { id: "p" + Date.now().toString(36), name: f.name, lat: +(+f.lat).toFixed(5), lon: +(+f.lon).toFixed(5) };
+  places.push(p);
+  lsSet("hub:places", places);
+  selected = p.id; lsSet("hub:selected", selected);
+  $("addQuery").value = ""; $("addResults").replaceChildren(); $("addHint").textContent = "For example York, Pocklington or YO42 2NR.";
+  closeSheets();
+  renderPlaces();
+  loadPlaceData();
+}
+
+function renderManage() {
+  const list = $("manageList");
+  if (!places.length) { list.replaceChildren(el("li", null, el("div", { class: "empty", text: "No places added yet." }))); return; }
+  list.replaceChildren(...places.map((p) => el("li", null, [
+    el("div", { class: "main" }, [el("div", { class: "title", text: p.name })]),
+    el("button", { class: "btn danger", type: "button", onclick: () => {
+      places = places.filter((x) => x.id !== p.id);
+      lsSet("hub:places", places);
+      if (selected === p.id) { selected = "here"; lsSet("hub:selected", selected); loadPlaceData(); }
+      renderPlaces(); renderManage();
+      if (!places.length) closeSheets();
+    } }, "Delete"),
+  ])));
+}
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("unsupported"));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      (e) => reject(e),
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 5 * 60 * 1000 }
+    );
+  });
+}
+
+async function resolveWhere() {
+  if (selected !== "here") {
+    const p = places.find((x) => x.id === selected);
+    $("placeNote").textContent = "";
+    return { lat: p.lat, lon: p.lon, name: p.name, here: false };
+  }
+  try {
+    const pos = await getPosition();
+    lsSet("hub:lastHere", pos);
+    $("placeNote").textContent = "";
+    const name = await nameOf(pos);
+    if (name) $("placeNote").textContent = "You're near " + name;
+    return { lat: pos.lat, lon: pos.lon, name: name || "Current location", here: true };
+  } catch (e) {
+    const last = lsGet("hub:lastHere", null);
+    const why = e && e.code === 1
+      ? "Location is turned off for this app. Allow it in Settings › Privacy › Location Services › Safari Websites."
+      : "Couldn't find where you are just now.";
+    if (last) {
+      $("placeNote").textContent = why + " Showing your last known spot.";
+      return { lat: last.lat, lon: last.lon, name: "Last known spot", here: true };
+    }
+    $("placeNote").textContent = why + " You can add a place from the menu instead.";
+    return null;
+  }
+}
+
+async function nameOf(pos) {
+  try {
+    const d = await getJSON("https://api.postcodes.io/postcodes?limit=1&radius=2000&lon=" + pos.lon + "&lat=" + pos.lat);
+    const r = d.result && d.result[0];
+    return r ? (r.parish && !/unparished/i.test(r.parish) ? r.parish : r.admin_ward || r.admin_district) : "";
+  } catch (e) { return ""; }
+}
+
+/* ---------- weather (Open-Meteo, no key needed) ---------- */
+const WX = {
+  0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"],
+  45: ["🌫️", "Fog"], 48: ["🌫️", "Freezing fog"],
+  51: ["🌦️", "Light drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌧️", "Heavy drizzle"], 56: ["🌧️", "Freezing drizzle"], 57: ["🌧️", "Freezing drizzle"],
+  61: ["🌦️", "Light rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"], 66: ["🌧️", "Freezing rain"], 67: ["🌧️", "Freezing rain"],
+  71: ["🌨️", "Light snow"], 73: ["🌨️", "Snow"], 75: ["❄️", "Heavy snow"], 77: ["🌨️", "Snow grains"],
+  80: ["🌦️", "Showers"], 81: ["🌧️", "Heavy showers"], 82: ["⛈️", "Violent showers"], 85: ["🌨️", "Snow showers"], 86: ["🌨️", "Heavy snow showers"],
+  95: ["⛈️", "Thunderstorms"], 96: ["⛈️", "Thunder and hail"], 99: ["⛈️", "Thunder and hail"],
+};
+function wx(code) { return WX[code] || ["🌡️", "—"]; }
+
+function hhmm(iso) { return String(iso).slice(11, 16); }
+function nightIcon(code, isDay) { return !isDay && (code === 0 || code === 1) ? (code === 0 ? "🌙" : "☁️") : wx(code)[0]; }
+
+async function loadWeather(w) {
+  $("wxWhere").textContent = w.name;
+  try {
+    const d = await getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset" +
+      "&timezone=Europe%2FLondon&forecast_days=" + DAYS + "&wind_speed_unit=mph");
+    const c = d.current, dl = d.daily, hr = d.hourly;
+    const now = el("div", { class: "now" }, [
+      el("div", { class: "emo", text: nightIcon(c.weather_code, c.is_day) }),
+      el("div", { class: "big", text: Math.round(c.temperature_2m) + "°" }),
+      el("div", null, [
+        el("div", { class: "desc", text: wx(c.weather_code)[1] }),
+        el("div", { class: "sub", text: "Feels like " + Math.round(c.apparent_temperature) + "° · wind " + Math.round(c.wind_speed_10m) + " mph" }),
+      ]),
+    ]);
+    const sun = el("div", { class: "sun" }, [
+      el("span", null, ["🌅 Sunrise ", el("b", { text: hhmm(dl.sunrise[0]) })]),
+      el("span", null, ["🌇 Sunset ", el("b", { text: hhmm(dl.sunset[0]) })]),
+    ]);
+
+    /* next 12 hours, starting with the current hour, with sunrise/sunset slotted in */
+    const thisHour = String(c.time).slice(0, 13) + ":00";
+    let from = hr.time.findIndex((t) => t >= thisHour);
+    if (from < 0) from = 0;
+    const events = [];
+    dl.time.forEach((_, i) => { events.push({ t: dl.sunrise[i], k: "🌅", n: "Sunrise" }, { t: dl.sunset[i], k: "🌇", n: "Sunset" }); });
+    const boxes = [];
+    for (let i = from; i < Math.min(from + 12, hr.time.length); i++) {
+      const t = hr.time[i];
+      boxes.push(el("div", { class: "hour" + (i === from ? " nowh" : "") }, [
+        el("div", { class: "h", text: i === from ? "Now" : hhmm(t) }),
+        el("div", { class: "e", text: nightIcon(hr.weather_code[i], hr.is_day[i]) }),
+        el("div", { class: "t", text: Math.round(hr.temperature_2m[i]) + "°" }),
+        el("div", { class: "r", text: (hr.precipitation_probability[i] ?? 0) + "%" }),
+      ]));
+      const next = hr.time[i + 1];
+      for (const ev of events) {
+        if (next && ev.t >= t && ev.t < next) {
+          boxes.push(el("div", { class: "hour sunh" }, [
+            el("div", { class: "h", text: hhmm(ev.t) }),
+            el("div", { class: "e", text: ev.k }),
+            el("div", { class: "t", text: ev.n }),
+          ]));
+        }
+      }
+    }
+    const hours = el("div", { class: "hours" }, boxes);
+
+    const days = el("div", { class: "days" }, dl.time.slice(1).map((t, j) => {
+      const i = j + 1;
+      const [e, desc] = wx(dl.weather_code[i]);
+      const date = new Date(t + "T12:00:00");
+      return el("div", { class: "day", title: desc }, [
+        el("div", { class: "n", text: i === 1 ? "Tomorrow" : date.toLocaleDateString("en-GB", { weekday: "long" }) }),
+        el("div", { class: "e", text: e }),
+        el("div", { class: "t" }, [Math.round(dl.temperature_2m_max[i]) + "° ", el("span", { text: Math.round(dl.temperature_2m_min[i]) + "°" })]),
+        el("div", { class: "r", text: "💧 " + (dl.precipitation_probability_max[i] ?? 0) + "% · 💨 " + Math.round(dl.wind_speed_10m_max[i]) + " mph" }),
+        el("div", { class: "r", text: "🌅 " + hhmm(dl.sunrise[i]) + " · 🌇 " + hhmm(dl.sunset[i]) }),
+      ]);
+    }));
+    fill("weather", [now, sun, hours, days]);
+  } catch (e) {
+    msg("weather", "Couldn't load the forecast. Tap refresh in a moment.", "err");
+  }
+}
+
+/* ---------- surf: Swell Otter first, Open-Meteo as backup ---------- */
+/* face = compass direction you look out to sea (offshore wind blows from face + 180) */
+const SPOTS = {
+  north: { name: "North Bay", short: "North Bay", so: "scarborough", lat: 54.2905, lon: -0.3965, seaLat: 54.293, seaLon: -0.385, face: 70 },
+  cayton: { name: "Cayton Bay", short: "Cayton", so: "cayton", lat: 54.2365, lon: -0.3620, seaLat: 54.240, seaLon: -0.350, face: 40 },
+};
+const SURF_SLOTS = [9, 12, 15];
+const SO_API = "https://swellotter.com/api/v1";
+const KN_TO_MPH = 1.15078;
+let spot = lsGet("hub:spot", "north");
+if (!SPOTS[spot]) spot = "north";
+const COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+function compass(deg) { return COMPASS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16]; }
+const COMPASS_DEG = Object.fromEntries(COMPASS.map((c, i) => [c, i * 22.5]));
+function angleDiff(a, b) { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; }
+function feet(m) { return m * 3.281; }
+function ftText(f) {
+  if (f === null || f === undefined || isNaN(f)) return "–";
+  if (f < 1) return f < 0.5 ? "Flat" : "<1ft";
+  const lo = Math.floor(f), hi = Math.ceil(f);
+  return lo === hi ? lo + "ft" : lo + "–" + hi + "ft";
+}
+function hourLabel(h) { return h === 12 ? "Midday" : h < 12 ? h + "am" : (h - 12) + "pm"; }
+function windCls(type) { return /off/.test(type) || type === "light" ? "good-w" : /on/.test(type) ? "bad-w" : "ok-w"; }
+function windWord(type) {
+  return ({ "off-shore": "offshore", "on-shore": "onshore", "cross": "cross-shore", "cross-off": "cross-off", "cross-on": "cross-on", "light": "light wind" })[type] || String(type || "").replace(/-/g, "");
+}
+function stars(n) {
+  n = Math.max(0, Math.min(5, Math.round(n || 0)));
+  return el("span", { class: "stars", title: n + " out of 5" }, [el("b", { text: "★".repeat(n) }), "★".repeat(5 - n)]);
+}
+const STAR_WORDS = ["Flat or poor", "Poor", "Fair", "Good", "Very good", "Firing"];
+const STAR_COLOURS = ["#8A8F9C", "#C2333F", "#C9822B", "#0B7A52", "#1F5FD1", "#6C3FD1"];
+
+/* Swell Otter asks for no more than one fetch per 30 minutes, so answers are kept on the phone for that long */
+async function cachedJSON(url, maxAgeMs) {
+  const key = "hub:c:" + url;
+  const hit = lsGet(key, null);
+  if (hit && Date.now() - hit.at < maxAgeMs) return hit.data;
+  const data = await getJSON(url);
+  lsSet(key, { at: Date.now(), data });
+  return data;
+}
+
+/* ----- primary: Swell Otter ----- */
+async function surfFromSwellOtter(sp) {
+  const [fc, td] = await Promise.all([
+    cachedJSON(SO_API + "/forecast/" + sp.so + "?days=2&hourly=true&step=1", 30 * 60000),
+    cachedJSON(SO_API + "/tides/" + sp.so + "?days=2", 6 * 3600000).catch(() => null),
+  ]);
+  const rows = (fc && fc.hourly) || [];
+  const days = (fc && fc.days) || [];
+  if (!rows.length || !days.length) throw new Error("no Swell Otter data");
+  const at = {};
+  rows.forEach((r) => { at[String(r.time).slice(0, 13)] = r; });
+  const today = days[0].date, tomorrow = days[1] || null;
+  const fromDeg = (r, field, word) => typeof r[field] === "number" ? r[field] : COMPASS_DEG[r[word]] ?? 0;
+  const slot = (h) => {
+    const r = at[today + "T" + pad(h)];
+    if (!r) return null;
+    return {
+      hour: h, surf: r.surf_ft, stars: r.stars, lost: r.stars_lost_to_wind || 0,
+      period: r.swell_period_s, swellFrom: r.swell_from || compass(r.swell_from_deg || 0),
+      windMph: (r.wind_kn || 0) * KN_TO_MPH, gustMph: (r.wind_gust_kn || 0) * KN_TO_MPH,
+      windFrom: fromDeg(r, "wind_from_deg", "wind_from"), windType: r.wind_type, sea: r.sea_temp_c,
+    };
+  };
+  const bestOf = (d) => d && d.best_hour ? {
+    time: hhmm(d.best_hour.time), surf: d.best_hour.surf_ft, stars: d.best_hour.stars, period: d.best_hour.swell_period_s,
+    windType: d.best_hour.wind_type, windMph: (d.best_hour.wind_kn || 0) * KN_TO_MPH, windFrom: d.best_hour.wind_from,
+  } : null;
+  const tides = (td && td.turning_points) || days[0].tides || [];
+  return {
+    source: "so",
+    link: (fc.spot && fc.spot.forecast_url) || "https://swellotter.com",
+    slots: SURF_SLOTS.map(slot),
+    today: { stars: days[0].max_stars, min: days[0].surf_ft_min, max: days[0].surf_ft_max, best: bestOf(days[0]), summary: days[0].summary },
+    tomorrow: tomorrow && { date: tomorrow.date, stars: tomorrow.max_stars, min: tomorrow.surf_ft_min, max: tomorrow.surf_ft_max, best: bestOf(tomorrow), summary: tomorrow.summary },
+    tides: tides.filter((t) => String(t.time).startsWith(today)).map((t) => (t.type === "high" ? "High " : "Low ") + hhmm(t.time)),
+    sea: (rows.find((r) => r.sea_temp_c !== undefined) || {}).sea_temp_c,
+  };
+}
+
+/* ----- backup: Open-Meteo, rated with a simple rule of thumb ----- */
+function windTypeFor(speed, from, face) {
+  if (speed < 5) return "light";
+  const d = angleDiff(from, (face + 180) % 360);
+  return d <= 45 ? "off-shore" : d <= 80 ? "cross-off" : d <= 110 ? "cross" : d <= 145 ? "cross-on" : "on-shore";
+}
+function backupStars(f, period, windType, windMph) {
+  if (f < 1) return 0;
+  let sc = f < 2 ? 1 : f < 3 ? 1.8 : f < 4 ? 2.4 : f < 6 ? 3 : 3.3;
+  sc += period >= 10 ? 0.8 : period >= 8 ? 0.5 : period < 6 ? -0.5 : 0;
+  sc += { "light": 0.7, "off-shore": 0.7, "cross-off": 0.4, "cross": 0, "cross-on": windMph > 15 ? -1.2 : -0.8, "on-shore": windMph > 15 ? -2 : -1.3 }[windType] || 0;
+  return sc <= 0.5 ? 0 : sc < 1.5 ? 1 : sc < 2.5 ? 2 : sc < 3.8 ? 3 : sc < 4.5 ? 4 : 5;
+}
+async function surfFromOpenMeteo(sp) {
+  const [m, f] = await Promise.all([
+    getJSON("https://marine-api.open-meteo.com/v1/marine?latitude=" + sp.seaLat + "&longitude=" + sp.seaLon +
+      "&hourly=wave_height,swell_wave_period,swell_wave_direction,sea_surface_temperature,sea_level_height_msl&timezone=Europe%2FLondon&forecast_days=2"),
+    getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + sp.lat + "&longitude=" + sp.lon +
+      "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Europe%2FLondon&forecast_days=2&wind_speed_unit=mph"),
+  ]);
+  const mh = m.hourly, fh = f.hourly;
+  const rowAt = (t) => {
+    const i = mh.time.indexOf(t), j = fh.time.indexOf(t);
+    if (i < 0 || j < 0 || mh.wave_height[i] === null) return null;
+    const surf = feet(mh.wave_height[i]), period = mh.swell_wave_period[i] || 0;
+    const windMph = fh.wind_speed_10m[j], windFrom = fh.wind_direction_10m[j];
+    const windType = windTypeFor(windMph, windFrom, sp.face);
+    return { surf, period, windMph, windFrom, windType, gustMph: fh.wind_gusts_10m[j], swellFrom: compass(mh.swell_wave_direction[i] || 0),
+      stars: backupStars(surf, period, windType, windMph), sea: mh.sea_surface_temperature[i], time: t };
+  };
+  const dayInfo = (k) => {
+    const d = f.daily.time[k];
+    if (!d) return null;
+    const rise = String(f.daily.sunrise[k]).slice(0, 13), set = String(f.daily.sunset[k]).slice(0, 13);
+    const rows = mh.time.filter((t) => t.startsWith(d) && t.slice(0, 13) >= rise && t.slice(0, 13) <= set).map(rowAt).filter(Boolean);
+    if (!rows.length) return null;
+    const best = rows.reduce((a, b) => (b.stars > a.stars || (b.stars === a.stars && b.surf > a.surf) ? b : a));
+    return { date: d, stars: best.stars, min: Math.min(...rows.map((r) => r.surf)), max: Math.max(...rows.map((r) => r.surf)),
+      best: { time: hhmm(best.time), surf: best.surf, stars: best.stars, period: best.period, windType: best.windType, windMph: best.windMph, windFrom: compass(best.windFrom) } };
+  };
+  const today = f.daily.time[0];
+  const slots = SURF_SLOTS.map((h) => { const r = rowAt(today + "T" + pad(h) + ":00"); return r && Object.assign(r, { hour: h, lost: 0 }); });
+  return {
+    source: "om", link: "https://open-meteo.com", slots,
+    today: dayInfo(0), tomorrow: dayInfo(1),
+    tides: tideTimes(mh.time, mh.sea_level_height_msl, today), tidesApprox: true,
+    sea: (slots.find(Boolean) || {}).sea,
+  };
+}
+function tideTimes(times, level, dayKey) {
+  const out = [];
+  for (let i = 1; i < level.length - 1; i++) {
+    if (!String(times[i]).startsWith(dayKey) || level[i] === null) continue;
+    if (level[i] > level[i - 1] && level[i] >= level[i + 1]) out.push("High " + hhmm(times[i]));
+    else if (level[i] < level[i - 1] && level[i] <= level[i + 1]) out.push("Low " + hhmm(times[i]));
+  }
+  return out;
+}
+
+/* ----- drawing the tile ----- */
+function renderSpotSeg() {
+  $("surfSeg").replaceChildren(...Object.keys(SPOTS).map((k) => el("button", {
+    type: "button", class: k === spot ? "on" : "", text: SPOTS[k].short,
+    onclick: () => { if (spot === k) return; spot = k; lsSet("hub:spot", spot); renderSpotSeg(); loadSurf(); },
+  })));
+}
+function surfSlotBox(s, h) {
+  const nowH = new Date().getHours();
+  if (!s) return el("div", { class: "slot" }, [el("div", { class: "h", text: hourLabel(h) }), el("div", { class: "empty", text: "No data" })]);
+  const past = nowH >= h + 3;
+  return el("div", { class: "slot" + (past ? " past" : ""), style: "--rc:" + STAR_COLOURS[Math.round(s.stars || 0)] }, [
+    el("div", { class: "h", text: hourLabel(h) + (past ? " · past" : "") }),
+    stars(s.stars),
+    el("div", { class: "ft", text: ftText(s.surf) }),
+    el("div", { class: "p", text: Math.round(s.period || 0) + "s from " + s.swellFrom }),
+    el("div", { class: "w " + windCls(s.windType) }, [
+      el("span", { class: "arrow", style: "transform: rotate(" + Math.round((s.windFrom || 0) + 180) + "deg)", text: "↑" }),
+      " " + Math.round(s.windMph) + " mph",
+    ]),
+    el("div", { class: "wt " + windCls(s.windType), text: windWord(s.windType) + (s.lost > 0 ? " (−" + s.lost + "★)" : "") }),
+  ]);
+}
+function dayLine(d, label) {
+  if (!d) return null;
+  const lo = Math.floor(d.min || 0), hi = Math.ceil(d.max || 0);
+  const range = d.max < 1 ? "under 1ft" : lo >= hi ? hi + "ft" : (lo < 1 ? "<1" : lo) + "–" + hi + "ft";
+  const best = d.best;
+  return el("div", { class: "tmrw", style: "--rc:" + STAR_COLOURS[Math.round(d.stars || 0)] }, [
+    el("div", { class: "tl" }, [el("b", { text: label }), stars(d.stars), el("span", { class: "word", text: STAR_WORDS[Math.round(d.stars || 0)] })]),
+    el("div", { class: "td", text: "Surf " + range + (best && d.stars > 0 ? " · best around " + best.time + ", " + ftText(best.surf) + " at " + Math.round(best.period || 0) + "s, " + Math.round(best.windMph) + " mph " + (best.windFrom || "") + " " + windWord(best.windType) : "") }),
+    d.summary ? el("div", { class: "ts", text: d.summary }) : null,
+  ]);
+}
+
+let surfSeq = 0;
+async function loadSurf() {
+  const seq = ++surfSeq;
+  const sp = SPOTS[spot];
+  msg("surf", "Loading…");
+  let data = null, note = "";
+  try { data = await surfFromSwellOtter(sp); }
+  catch (e) {
+    try { data = await surfFromOpenMeteo(sp); note = "Swell Otter isn't answering, so this is the Open-Meteo backup."; }
+    catch (e2) { data = null; }
+  }
+  if (seq !== surfSeq) return;
+  if (!data) return msg("surf", "Couldn't load the surf forecast. Tap refresh in a moment.", "err");
+
+  const kids = [];
+  if (data.today) {
+    const t = data.today, w = Math.round(t.stars || 0);
+    kids.push(el("div", { class: "surfhead" }, [
+      el("span", { class: "rate", style: "--rc:" + STAR_COLOURS[w], text: STAR_WORDS[w] }),
+      el("div", { class: "best" }, t.best && w > 0 ? ["Best today around ", el("b", { text: t.best.time }), " · " + ftText(t.best.surf)] : ["Not much in it today"]),
+    ]));
+  }
+  kids.push(el("div", { class: "slots" }, SURF_SLOTS.map((h, i) => surfSlotBox(data.slots[i], h))));
+  const tm = dayLine(data.tomorrow, "Tomorrow");
+  if (tm) kids.push(tm);
+  const bits = [];
+  if (data.sea !== undefined && data.sea !== null) bits.push("Sea " + Math.round(data.sea) + "°C");
+  if (data.tides.length) bits.push((data.tidesApprox ? "Tides (approx): " : "Tides: ") + data.tides.join(", "));
+  if (bits.length) kids.push(el("div", { class: "foot", text: bits.join(" · ") }));
+  if (note) kids.push(el("div", { class: "foot warn", text: note }));
+  kids.push(el("div", { class: "foot" }, data.source === "so"
+    ? [el("a", { href: data.link, target: "_blank", rel: "noopener", text: "Swell Otter" }), ", data by Open-Meteo (CC BY 4.0)"]
+    : ["Backup forecast: ", el("a", { href: data.link, target: "_blank", rel: "noopener", text: "Open-Meteo" }), " (CC BY 4.0), rated by Hub"]));
+  fill("surf", kids);
+}
+
+/* ---------- diesel (helper on the droplet) ---------- */
+let fuelShowAll = false;
+async function loadFuel(w) {
+  $("fuelCount").textContent = "";
+  try {
+    const d = await helper("/api/diesel?lat=" + w.lat + "&lon=" + w.lon + "&miles=" + RADIUS_MILES);
+    if (d.status === "not_configured") return msg("fuel", "Diesel prices switch on once the Fuel Finder keys are added to the droplet.");
+    if (d.status === "loading") return msg("fuel", "The latest prices are still downloading. Try again in a minute.");
+    if (d.status === "error") return msg("fuel", "Fuel Finder isn't answering right now. Try again later.", "err");
+    const list = d.stations || [];
+    if (!list.length) return msg("fuel", "No forecourts with diesel prices within " + RADIUS_MILES + " miles.");
+    $("fuelCount").textContent = list.length + (list.length === 1 ? " forecourt" : " forecourts");
+    const shown = fuelShowAll ? list : list.slice(0, 5);
+    const rows = el("ul", { class: "rows" }, shown.map((s, i) => {
+      const name = prettyName(s.name || s.brand || "Forecourt");
+      const brand = s.brand && !name.toLowerCase().includes(s.brand.toLowerCase()) ? prettyName(s.brand) + " · " : "";
+      const maps = "https://maps.apple.com/?daddr=" + s.lat + "," + s.lon + "&q=" + encodeURIComponent(name);
+      const upd = s.updated ? Date.parse(s.updated) : NaN;
+      return el("li", { class: i === 0 && list.length > 1 ? "cheapest" : "" }, el("a", { class: "rowlink", href: maps, target: "_blank", rel: "noopener" }, [
+        el("div", { class: "main" }, [
+          el("div", { class: "title", text: name }),
+          el("div", { class: "meta", text: brand + s.miles + " mi" + (s.postcode ? " · " + s.postcode : "") }),
+        ]),
+        el("div", { class: "price" }, [s.price.toFixed(1) + "p", el("small", { text: isNaN(upd) ? "" : "changed " + ago(upd) })]),
+      ]));
+    }));
+    const kids = [rows];
+    if (list.length > 5) kids.push(el("button", { class: "more", type: "button", text: fuelShowAll ? "Show fewer" : "Show all " + list.length, onclick: () => { fuelShowAll = !fuelShowAll; loadFuel(w); } }));
+    kids.push(el("div", { class: "foot", text: "Cheapest first. Prices from the GOV.UK Fuel Finder scheme, checked " + ago(d.pricesAt) + (d.stale ? " (may be out of date)" : "") + ". Tap a forecourt for directions." }));
+    fill("fuel", kids);
+  } catch (e) {
+    msg("fuel", e.status === 401 ? "Sign in again to see diesel prices." : "Couldn't reach the Hub helper on the droplet.", "err");
+  }
+}
+function prettyName(s) {
+  return String(s).toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
+    .replace(/\b(Bp|Mfg|Esso|Pfs|Uk)\b/g, (m) => m.toUpperCase()).replace(/ - Petrol Filling Station$/i, "");
+}
+
+/* ---------- shopping list (Two-Do, via the helper) ---------- */
+async function loadShopping() {
+  try {
+    const d = await helper("/api/shopping");
+    if (d.status !== "ok") return msg("shop", "Couldn't read the Two-Do lists.", "err");
+    const n = d.items.length;
+    if (!n) return msg("shop", "Nothing on the " + d.list + " list. 🎉");
+    fill("shop", [
+      el("div", { class: "summary", text: n + (n === 1 ? " thing" : " things") + " on the " + d.list + " list" }),
+      el("div", { class: "chips" }, d.items.slice(0, 30).map((t) => el("span", { class: "chip", text: t }))),
+    ]);
+  } catch (e) {
+    msg("shop", e.status === 401 ? "Sign in again to see the shopping list." : "Couldn't reach the Hub helper on the droplet.", "err");
+  }
+}
+
+/* ---------- rota and birthdays (SharedRota's Firebase) ---------- */
+let rota = null, overrides = null, birthdays = null;
+function renderRota() {
+  if (rota === null || overrides === null) return;
+  const out = [];
+  nextDays().forEach((d, i) => {
+    const k = keyOf(d), o = overrides[k] || {}, l = rota[k] || {};
+    [["mine", "Paul"], ["yours", "Rachel"]].forEach(([who, name]) => {
+      const text = (o[who] && o[who].todo) || (l[who] && l[who].todo);
+      if (text) out.push({ i, d, name, text });
+    });
+  });
+  $("rotaLink").href = ROTA_URL;
+  if (!out.length) return msg("rota", "Nothing on the rota for the next 3 days.");
+  fill("rota", el("ul", { class: "rows" }, out.map((x) => el("li", null, [
+    el("div", { class: "main" }, [el("div", { class: "title", text: x.text }), el("div", { class: "meta", text: x.name })]),
+    el("span", { class: "badge", text: dayName(x.d, x.i) }),
+  ]))));
+}
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+function birthdayOn(dob, d) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || "");
+  if (!m) return null;
+  let bm = +m[2], bd = +m[3];
+  if (bm === 2 && bd === 29 && !isLeap(d.getFullYear())) bd = 28;
+  return bm === d.getMonth() + 1 && bd === d.getDate() ? { turns: d.getFullYear() - +m[1] } : null;
+}
+function renderBirthdays() {
+  if (birthdays === null) return;
+  const out = [];
+  nextDays().forEach((d, i) => {
+    Object.values(birthdays || {}).forEach((p) => {
+      if (!p || !p.name) return;
+      const b = birthdayOn(p.dob, d);
+      if (b) out.push({ i, d, name: p.name, turns: b.turns });
+    });
+  });
+  if (!out.length) return msg("bdays", "No birthdays in the next 3 days.");
+  fill("bdays", el("ul", { class: "rows" }, out.map((x) => el("li", null, [
+    el("div", { class: "main" }, [
+      el("div", { class: "title", text: "🎂 " + x.name }),
+      el("div", { class: "meta", text: x.turns > 0 && x.turns < 130 ? "Turns " + x.turns : "" }),
+    ]),
+    el("span", { class: "badge", text: dayName(x.d, x.i) }),
+  ]))));
+}
+let listening = false;
+function listenFirebase() {
+  if (listening) return;
+  listening = true;
+  const db = firebase.database();
+  const failed = (id) => () => msg(id, "Couldn't read SharedRota.", "err");
+  db.ref("rota").on("value", (s) => { rota = s.val() || {}; renderRota(); }, failed("rota"));
+  db.ref("rotaOverrides").on("value", (s) => { overrides = s.val() || {}; renderRota(); }, failed("rota"));
+  db.ref("birthdays").on("value", (s) => { birthdays = s.val() || {}; renderBirthdays(); }, failed("bdays"));
+}
+
+/* ---------- page ---------- */
+function renderHeader() {
+  const h = new Date().getHours();
+  const user = firebase.auth().currentUser;
+  const who = user && user.displayName ? ", " + user.displayName.split(" ")[0] : "";
+  $("hello").textContent = (h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + who;
+  $("today").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
+
+let loadSeq = 0;
+async function loadPlaceData() {
+  const seq = ++loadSeq;
+  fuelShowAll = false;
+  msg("weather", "Finding you…"); msg("fuel", "Finding you…");
+  const w = await resolveWhere();
+  if (seq !== loadSeq) return;
+  if (!w) { msg("weather", "Pick a place to see the forecast."); msg("fuel", "Pick a place to see diesel prices."); $("wxWhere").textContent = ""; return; }
+  where = w;
+  msg("weather", "Loading…"); msg("fuel", "Loading…");
+  await Promise.all([loadWeather(w), loadFuel(w)]);
+}
+
+let lastLoad = 0;
+async function loadAll() {
+  lastLoad = Date.now();
+  renderHeader();
+  renderRota(); renderBirthdays();
+  const btn = $("refresh");
+  btn.classList.add("spin");
+  await Promise.all([loadPlaceData(), loadShopping(), loadSurf()]);
+  btn.classList.remove("spin");
+}
+
+$("refresh").addEventListener("click", loadAll);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && firebase.auth().currentUser && Date.now() - lastLoad > 5 * 60 * 1000) loadAll();
+});
+$("signOut").addEventListener("click", () => firebase.auth().signOut().then(() => location.reload()));
+$("ver").textContent = VERSION;
+$("twodoLink").href = TWODO_URL;
+$("rotaLink").href = ROTA_URL;
+renderPlaces();
+renderSpotSeg();
+renderHeader();
+
+$("signinForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("signinErr").textContent = "";
+  $("signinBtn").disabled = true;
+  firebase.auth().signInWithEmailAndPassword($("email").value.trim(), $("password").value)
+    .catch((err) => {
+      const c = err && err.code || "";
+      $("signinErr").textContent = /wrong-password|user-not-found|invalid-credential|invalid-login/.test(c) ? "That email or password isn't right."
+        : /too-many-requests/.test(c) ? "Too many tries. Wait a few minutes and try again."
+        : /network/.test(c) ? "No connection. Check your signal." : "Couldn't sign in (" + c + ").";
+    })
+    .finally(() => { $("signinBtn").disabled = false; });
+});
+
+try {
+  firebase.initializeApp(firebaseConfig);
+  firebase.auth().onAuthStateChanged((user) => {
+    if (user) {
+      $("signin").classList.remove("show");
+      $("password").value = "";
+      listenFirebase();
+      loadAll();
+    } else {
+      $("signin").classList.add("show");
+    }
+  });
+} catch (e) {
+  document.body.prepend(el("div", { class: "err", style: "padding:16px", text: "Couldn't start. Check your connection and reload." }));
+}
+</script>
+</body>
+</html>
