@@ -14,7 +14,7 @@ Create a new repository called `Hub` and upload every file:
 
 `index.html` `manifest.webmanifest` `icon-180.png` `icon-192.png` `icon-512.png` `.nojekyll` `README.md` `server.js` `install.sh`
 
-Then go to **Settings › Pages** and set **Branch: main**, folder **/ (root)**. The app will be at **https://paulhessle-cyber.github.io/Hub/**.
+Then go to **Settings › Pages** and set **Branch: main**, folder **/ (root)**. The app will be at **https://paulhessle-cyber.github.io/hub/**.
 
 ### 2. Add the web address for the helper
 
@@ -36,7 +36,7 @@ When it asks for the Fuel Finder keys, press Enter twice if you don't have them 
 
 ### 4. Open it on your phone
 
-Go to **https://paulhessle-cyber.github.io/Hub/**, sign in with your SharedRota login, and allow location. In Safari, tap Share, then Add to Home Screen.
+Go to **https://paulhessle-cyber.github.io/hub/**, sign in with your SharedRota login, and allow location. In Safari, tap Share, then Add to Home Screen.
 
 ## Diesel prices (Fuel Finder keys)
 
