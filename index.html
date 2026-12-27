@@ -20,7 +20,7 @@
   --line: rgba(255,255,255,.16);
   --shade: .16;
   --t-weather: #A9CFFF; --t-surf: #2FD0E6; --t-fuel: #3DDC97; --t-rota: #9A88FF;
-  --t-bday: #FF7DB2; --t-shop: #38E1C6; --t-places: #6CB8FF;
+  --t-bday: #FF7DB2; --t-shop: #38E1C6; --t-places: #6CB8FF; --t-ring: #FF9166;
   --s-day: #FFC84A; --s-late: #FF9A57; --s-night: #B49BFF; --s-relief: #7BDC8B; --s-leave: #66B8FF; --s-off: #C9D3E6;
   --star: #FFC94A; --good: #86F2BD; --bad: #FF9AA2; --warn: #FFCF8A; --link: #CFE6FF;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
@@ -180,12 +180,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dayb .r { font-size: 12px; color: var(--ink-2); }
 
 /* rota */
-.t-rota .head { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 14px 14px; }
+.t-rota .head, .t-ring .head { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 14px 14px; }
 .hrow { display: flex; align-items: center; gap: 10px; }
 .hrow .ico { width: 30px; height: 30px; }
 .hrow .ico svg { width: 28px; height: 28px; }
 .hrow .ttl { flex: 1; font-size: 19px; font-weight: 700; }
 .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chips > .empty, .chips > .err { grid-column: 1 / -1; }
 .chip {
   position: relative; border-radius: 18px; padding: 9px 8px 10px; min-width: 0;
   background: linear-gradient(160deg, color-mix(in srgb, var(--sc) 52%, transparent), color-mix(in srgb, var(--sc) 20%, transparent));
@@ -210,6 +211,35 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .todoitem { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0 2px; font-size: 15px; }
 .todoitem svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--good); }
 .todoitem small { color: var(--ink-3); }
+
+/* ring */
+.t-ring .chip .d svg { flex: none; width: 15px; height: 15px; color: color-mix(in srgb, var(--sc) 45%, #fff); }
+.t-ring .chip .d > span { overflow: hidden; text-overflow: ellipsis; }
+.chip .v { display: block; margin-top: 3px; font: 650 22px/1.2 var(--font-num); letter-spacing: -.01em; white-space: nowrap; }
+.chip .v small { font-size: 13px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; margin-left: 2px; }
+@media (max-width: 350px) {   /* the smallest iPhones, or with Display Zoom on */
+  .t-ring .chip { padding: 9px 6px 10px; }
+  .t-ring .chip .d svg { display: none; }
+  .t-ring .chip .v { font-size: 17px; line-height: 1.45; }
+  .t-ring .chip .v small { font-size: 11.5px; margin-left: 1px; }
+  .t-ring .chip .tm { font-size: 11px; }
+}
+.sleepline { font-size: 15px; margin-bottom: 10px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.setup h3 { margin: 0 0 4px; font-size: 17px; }
+.setup ol { margin: 0; padding-left: 22px; font-size: 15px; }
+.setup > ol > li { margin-top: 14px; padding-left: 4px; }
+.setup > ol > li::marker { font-weight: 700; }
+.setup ol ol { margin-top: 6px; padding-left: 20px; color: var(--ink-2); }
+.setup ol ol li { margin-top: 5px; }
+.setup ol ol b { color: #fff; }
+.setup .small { display: block; color: var(--ink-2); font-size: 13.5px; margin-top: 5px; }
+.copyrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 7px 7px 7px 12px; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; }
+.copyrow span { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.copyrow button { flex: none; border: 0; border-radius: 10px; padding: 8px 13px; font-size: 14px; font-weight: 700; background: rgba(255,255,255,.20); }
+.fieldlist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 8px 0 0; font-size: 14px; }
+.fieldlist dt { font-weight: 700; }
+.fieldlist dd { margin: 0; color: var(--ink-2); }
 
 /* lists */
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -395,6 +425,14 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
       <div class="more" id="rotaMore"><div class="in"><div class="pad" id="rotaDetail"></div></div></div>
     </section>
 
+    <section class="tile glass t-ring" id="tRing" style="--tint: var(--t-ring)" hidden>
+      <button class="head" type="button" aria-expanded="false" aria-controls="ringMore">
+        <span class="hrow"><span class="ico"><i data-i="ring"></i></span><span class="ttl">Your ring</span><i data-i="chev" class="chev"></i></span>
+        <span class="chips" id="ringChips"><span class="empty">Loading…</span></span>
+      </button>
+      <div class="more" id="ringMore"><div class="in"><div class="pad" id="ringDetail"></div></div></div>
+    </section>
+
     <div class="pair">
       <section class="tile glass half" id="tBday" data-pair="B" data-key="bday" style="--tint: var(--t-bday)">
         <button class="head" type="button" aria-expanded="false" aria-controls="drawerB">
@@ -458,7 +496,7 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
 <script>
 "use strict";
-const VERSION = "2.0";
+const VERSION = "3.0";
 const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
 const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
 const TWODO_URL = "https://twodo.screaminge.co.uk";
@@ -554,6 +592,9 @@ const I = {
   off: '<path d="M5 9h11v4.5a5.5 5.5 0 0 1-5.5 5.5A5.5 5.5 0 0 1 5 13.5z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H15.6M8 3.5c-.6.8-.6 1.7 0 2.5M11.5 3.5c-.6.8-.6 1.7 0 2.5"/>',
   wind: '<path d="M3 8.5h11a2.5 2.5 0 1 0-2.5-2.5M3 12.5h15a2.5 2.5 0 1 1-2.5 2.5M3 16.5h8"/>',
   thermo: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  ring: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="5.4"/><path d="M12 3.2v3.4M7.8 4.3l1.5 3M16.2 4.3l-1.5 3"/>',
+  heart: '<path d="M12 20S4 15.2 4 9.4A4.4 4.4 0 0 1 12 6.8a4.4 4.4 0 0 1 8 2.6C20 15.2 12 20 12 20z"/>',
+  drop: '<path d="M12 3.5s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11z"/>',
 };
 function icon(name, cls) {
   const s = svgEl('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[name] + "</svg>");
@@ -746,7 +787,7 @@ if (!NAMES[who]) who = "mine";
 function renderWhoSeg() {
   $("whoSeg").replaceChildren(...Object.keys(NAMES).map((k) => el("button", {
     type: "button", class: k === who ? "on" : "", text: NAMES[k], "aria-pressed": k === who ? "true" : "false",
-    onclick: () => { who = k; lsSet("hub:who", who); renderWhoSeg(); renderHeader(); renderRota(); },
+    onclick: () => { who = k; lsSet("hub:who", who); renderWhoSeg(); renderHeader(); renderRota(); loadRing(); },
   })));
 }
 
@@ -782,7 +823,7 @@ function toggleDrawer(pair, key) {
   });
   if (open) reveal(dr);
 }
-["tWeather", "tRota", "tPlaces"].forEach((id) => $(id).querySelector(".head").addEventListener("click", () => toggleTile(id)));
+["tWeather", "tRota", "tRing", "tPlaces"].forEach((id) => $(id).querySelector(".head").addEventListener("click", () => toggleTile(id)));
 document.querySelectorAll(".tile[data-pair]").forEach((t) => t.querySelector(".head").addEventListener("click", () => toggleDrawer(t.dataset.pair, t.dataset.key)));
 
 /* ---------- tab bar and settings ---------- */
@@ -1267,6 +1308,150 @@ async function loadShopping() {
   }
 }
 
+/* ---------- ring: heart rate, oxygen and sleep ----------
+   RingConn has no API for this, so a Shortcut on the iPhone reads Apple Health and sends the
+   readings to the helper. They're Paul's, so the tile only shows on his phone. */
+const RING_WHO = "mine";
+const RING_SHORTCUT = "Hub Ring";          // "Update now" finds the Shortcut by this exact name
+const HELPER_UPDATE = "cd ~/Hub && git pull && sudo bash install.sh";
+let ring = null, ringKey = "", ringSteps = false, ringAsked = 0;
+
+function hoursMins(min) { const h = Math.floor(min / 60); return (h ? h + "h " : "") + (min % 60) + "m"; }
+function clockAt(ms) { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function dayClock(ms) { return new Date(ms).toLocaleDateString("en-GB", { weekday: "short" }) + " " + clockAt(ms); }
+function ringChip(colour, ic, label, value, sub) {
+  return el("span", { class: "chip" + (value ? "" : " off"), style: "--sc: " + colour }, [
+    el("span", { class: "d" }, [icon(ic), el("span", { text: label })]),
+    el("span", { class: "v" }, value || "–"),
+    el("span", { class: "tm", text: sub }),
+  ]);
+}
+function copyRow(shown, value) {
+  const btn = el("button", { type: "button", text: "Copy", onclick: async () => {
+    try { await navigator.clipboard.writeText(value); btn.textContent = "Copied"; }
+    catch (e) { btn.previousSibling.textContent = value; btn.textContent = "Hold to copy"; }
+    setTimeout(() => { btn.textContent = "Copy"; }, 2500);
+  } });
+  return el("div", { class: "copyrow" }, [el("span", { text: shown }), btn]);
+}
+function ringProblem(d) {
+  return d.problem ? el("div", { class: "foot warn", text: "Last try, " + ago(d.problem.at) + ": " + d.problem.message }) : null;
+}
+function ringSetup(d) {
+  const b = (t) => el("b", { text: t });
+  const step = (...kids) => el("li", null, kids);
+  const field = (name, what) => [el("dt", { text: name }), el("dd", { text: what })];
+  const host = API.replace("https://", "");
+  return el("div", { class: "setup" }, [
+    el("h3", { text: "Set up the iPhone Shortcut" }),
+    el("div", { class: "empty", text: "You only do this once, on your iPhone." }),
+    ringProblem(d),
+    el("ol", null, [
+      step(b("RingConn app: "), "Me › App Settings › Data Management › Connect to Apple Health. Allow heart rate, blood oxygen and sleep."),
+      step(b("iPhone Settings: "), "Apps › Shortcuts › Advanced. Turn on Allow Sharing Large Amounts of Data.",
+        el("span", { class: "small", text: "iOS can block a full day of readings without this." })),
+      step(b("Shortcuts app: "), "make a new shortcut called ", b(RING_SHORTCUT), " and add these actions in order.",
+        el("ol", null, [
+          step(b("Find Health Samples: "), "Type is Heart Rate, Start Date is today"),
+          step(b("Set Variable: "), "Heart"),
+          step(b("Find Health Samples: "), "Type is Blood Oxygen, Start Date is today"),
+          step(b("Set Variable: "), "Oxygen"),
+          step(b("Find Health Samples: "), "Type is Sleep, Start Date is in the last 2 days"),
+          step(b("Set Variable: "), "Sleep"),
+          step(b("Get Contents of URL: "), "paste this address"),
+        ]),
+        copyRow(host + "/api/ring", API + "/api/ring"),
+        el("span", { class: "small", text: "Leave Group By on None in all three. Otherwise iOS adds the readings together instead of listing them." })),
+      step(b("In that last action, "), "show the extra options. Set Method to POST and Request Body to JSON, then add six Text fields. After you put a variable in, tap it to choose the part you need.",
+        el("dl", { class: "fieldlist" }, [
+          ...field("key", "the key below"), ...field("heart", "Heart › Value"), ...field("oxygen", "Oxygen › Value"),
+          ...field("sleep start", "Sleep › Start Date"), ...field("sleep end", "Sleep › End Date"), ...field("sleep stage", "Sleep › Value"),
+        ]),
+        ringKey ? copyRow("Key " + "•".repeat(10) + ringKey.slice(-4), ringKey) : el("div", { class: "foot", text: "Getting your key…" })),
+      step(b("Run it once. "), "Allow each Health type, and choose Always Allow when it asks to send to " + host + ". Then come back here."),
+      step(b("Make it automatic: "), "give it an App automation. Pick an app or two you open most days, choose Is Opened, and turn off asking before it runs.",
+        el("span", { class: "small", text: "In iOS 27, open the shortcut and tap Edit › Automation. Before that, use the Automation tab. Hub won't be in the list, because iOS leaves out web apps." })),
+    ]),
+  ]);
+}
+async function openRingSetup() {
+  ringSteps = true;
+  renderRing();
+  if (ringKey) return;
+  try { ringKey = (await helper("/api/ring/setup")).key || ""; renderRing(); }
+  catch (e) { msg("ringDetail", helperError(e, "the setup steps"), "err"); }
+}
+function renderRing() {
+  const d = ring;
+  if (!d) return;
+  if (d.status === "not_configured") {
+    fill("ringChips", el("span", { class: "empty", text: "One step to do on the droplet" }));
+    return fill("ringDetail", [
+      el("div", { class: "empty", text: "The Hub helper needs updating before it can receive ring readings. Run this on the droplet, then tap refresh:" }),
+      copyRow(HELPER_UPDATE, HELPER_UPDATE),
+    ]);
+  }
+  if (d.status !== "ok") {
+    fill("ringChips", el("span", { class: "empty", text: "Tap to set up the iPhone Shortcut" }));
+    return fill("ringDetail", ringSetup(d));
+  }
+
+  /* averages are for one day, so say so if the last ones to arrive were yesterday's */
+  const day = d.day === keyOf(new Date()) ? "avg today" : d.day === keyOf(addDays(new Date(), -1)) ? "yesterday" : "";
+  const reading = (v, unit) => day && v !== null ? [String(Math.round(v)), el("small", { text: unit })] : null;
+  const sub = (v) => day && v !== null ? day : "no reading";
+  const z = d.sleep;
+  const slept = z && [z.asleep >= 60 ? [String(Math.floor(z.asleep / 60)), el("small", { text: "h" }), " "] : [], String(z.asleep % 60), el("small", { text: "m" })].flat();
+  const wokeToday = z && keyOf(new Date(z.end)) === keyOf(new Date());
+  $("ringChips").replaceChildren(
+    ringChip("#FF7F7F", "heart", "Heart rate", reading(d.heart, "bpm"), sub(d.heart)),
+    ringChip("#5CC3FF", "drop", "Oxygen", reading(d.oxygen, "%"), sub(d.oxygen)),
+    ringChip("#A99BFF", "moon", "Sleep", slept, z ? (wokeToday ? clockAt(z.start) + "–" + clockAt(z.end) : "until " + dayClock(z.end)) : "no reading"));
+
+  const box = (label, v) => el("div", { class: "stat" }, [el("div", { class: "l", text: label }), el("div", { class: "v", text: hoursMins(v) })]);
+  const old = Date.now() - d.at > 24 * 3600000;
+  const kids = ringSteps ? [ringSetup(d)] : [
+    z ? el("div", { class: "sleepline" }, ["Last slept ", el("b", { text: hoursMins(z.asleep) }), ", " + dayClock(z.start) + " to " + dayClock(z.end)]) : el("div", { class: "empty sleepline", text: "No sleep recorded in the last day or so." }),
+    z && (z.deep || z.rem || z.light) ? el("div", { class: "stats" }, [box("Deep", z.deep), box("REM", z.rem), box("Light", z.light), box("Awake", z.awake)]) : null,
+    el("div", { class: "foot", text: "From your RingConn through Apple Health, sent " + ago(d.at) + "." }),
+    old ? el("div", { class: "foot warn", text: "Nothing new for a while. Run the " + RING_SHORTCUT + " Shortcut once by hand, in case iOS is waiting for your permission." }) : null,
+    d.note ? el("div", { class: "foot warn", text: d.note }) : null,
+    ringProblem(d),
+  ];
+  kids.push(el("div", { class: "btnrow" }, [
+    ringSteps ? null : el("a", { class: "linkbtn", href: "shortcuts://run-shortcut?name=" + encodeURIComponent(RING_SHORTCUT), onclick: () => { ringAsked = Date.now(); } }, ["Update now", icon("ext")]),
+    el("button", { class: "linkbtn", type: "button", text: ringSteps ? "Hide setup steps" : "Setup steps", onclick: () => { if (ringSteps) { ringSteps = false; renderRing(); } else openRingSetup(); } }),
+  ]));
+  fill("ringDetail", kids);
+}
+async function loadRing() {
+  $("tRing").hidden = who !== RING_WHO;
+  if (who !== RING_WHO) return;
+  try {
+    const d = await helper("/api/ring");
+    const arrived = d.status === "ok" && (!ring || ring.status !== "ok");
+    ring = d;
+    if (arrived) ringSteps = false;       // the first readings are in, so swap the steps for them
+    renderRing();
+    if (d.status === "waiting" && !ringKey) openRingSetup();
+  } catch (e) {
+    if (e && e.status === 404) { ring = { status: "not_configured" }; return renderRing(); }   // the helper is still the old version
+    if (ring) return;                     // keep showing the last readings
+    fill("ringChips", el("span", { class: "empty", text: "Unavailable" }));
+    msg("ringDetail", helperError(e, "your ring readings"), "err");
+  }
+}
+/* back from "Update now": the Shortcut takes a few seconds, so look a few times */
+async function awaitRing() {
+  const before = ring && ring.at;
+  ringAsked = 0;
+  for (let i = 0; i < 6; i++) {
+    await loadRing();
+    if (ring && ring.at !== before) return;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
 /* ---------- rota and birthdays (SharedRota's Firebase) ---------- */
 /* SharedRota builds each day from a five-week rolling pattern plus any edits saved in Firebase.
    This is a copy of its pattern; syncRotaPattern() refreshes it from SharedRota itself. */
@@ -1444,7 +1629,7 @@ async function loadAll() {
   renderRota(); renderBirthdays();
   inFlight++; renderUpdated();
   try {
-    await Promise.allSettled([loadPlaceData(), loadShopping(), loadSurf()]);
+    await Promise.allSettled([loadPlaceData(), loadShopping(), loadSurf(), loadRing()]);
   } finally {
     inFlight--; lastDone = Date.now(); renderUpdated();
   }
@@ -1454,6 +1639,8 @@ $("refresh").addEventListener("click", loadAll);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   applyPhase(phaseNow());
+  if (Date.now() - ringAsked < 5 * 60 * 1000) awaitRing();
+  else if (Date.now() - lastLoad <= 5 * 60 * 1000) loadRing();
   if (Date.now() - lastLoad > 5 * 60 * 1000) loadAll();
 });
 setInterval(() => { renderUpdated(); applyPhase(phaseNow()); }, 60000);

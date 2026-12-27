@@ -1,9 +1,10 @@
 "use strict";
 /*
   Hub helper, the small server behind the Hub app.
-  It does two jobs the phone can't do on its own:
+  It does three jobs the phone can't do on its own:
     - diesel prices near a place, from the GOV.UK Fuel Finder scheme (needs a secret key)
     - what's on the Two-Do shopping list (Two-Do keeps its lists in a file on this droplet)
+    - heart rate, oxygen and sleep from the RingConn ring, sent in by an iPhone Shortcut
 
   Only someone signed in to the Hub app with the SharedRota login can use it.
   Needs Node.js 12 or newer and no npm packages.
@@ -14,14 +15,17 @@
     ALLOWED_ORIGINS=https://paulhessle-cyber.github.io
     TWODO_DATA=/var/lib/twodo/data.json
     FUEL_CLIENT_ID=...  FUEL_CLIENT_SECRET=...   (leave empty until you have them)
+    RING_KEY=...                                 (made by install.sh)
+    RING_DATA=/var/lib/hub/ring.json
 */
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
+const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
 
-const VERSION = "1.0";
+const VERSION = "2.0";
 const PORT = parseInt(process.env.PORT || "8750", 10);
 const HOST = process.env.HOST || "127.0.0.1";
 const FIREBASE_PROJECT = process.env.FIREBASE_PROJECT || "shared-rota";
@@ -40,6 +44,13 @@ const BATCH_GAP = 700;                      // the API allows 100 requests a min
 const MAX_BATCHES = 80;
 const GHOST_AFTER = 14 * 24 * 3600 * 1000;  // Two-Do greys out everyday items after 14 days
 const DIESEL_CODES = ["B7_STANDARD", "B7"];
+
+const RING_KEY = (process.env.RING_KEY || "").trim();
+const RING_DATA = process.env.RING_DATA || "/var/lib/hub/ring.json";
+const RING_MAX_BODY = 64 * 1024;
+const SAME_SLEEP = 3 * 3600 * 1000;         // up for less than this in the middle and it's still one sleep
+const MAIN_SLEEP_MINS = 3 * 60;             // anything shorter counts as a nap
+const SLEEP_FRESH = 30 * 3600 * 1000;       // long enough to cover being up all day and then a night shift
 
 function log() { console.log.apply(console, [new Date().toISOString()].concat([].slice.call(arguments))); }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -314,6 +325,217 @@ function shoppingList() {
   return { list: listName, items: out.map(function (x) { return x.text; }) };
 }
 
+/* ---------- ring readings (RingConn, through Apple Health) ----------
+   RingConn has no API we can use, so the iPhone sends the readings in: RingConn writes to
+   Apple Health, and a Shortcut reads Health and posts it here. A Shortcut can't use the app's
+   sign-in, so it has its own key, which can save readings but never read them back.
+   Only the latest set is kept, and only on this droplet. */
+const ring = { last: null, problem: null };
+
+function loadRing() {
+  try {
+    const r = JSON.parse(fs.readFileSync(RING_DATA, "utf8"));
+    if (r && num(r.at)) ring.last = r;
+  } catch (e) {
+    if (e.code !== "ENOENT") log("Couldn't read the saved ring readings:", e.message);
+  }
+}
+function saveRing(r) {
+  fs.mkdirSync(path.dirname(RING_DATA), { recursive: true });
+  fs.writeFileSync(RING_DATA + ".tmp", JSON.stringify(r), { mode: 0o600 });
+  fs.renameSync(RING_DATA + ".tmp", RING_DATA);
+}
+
+/* UK clock time, whatever time zone the droplet is set to */
+const LONDON = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour12: false,
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function londonWall(ms) { // what a UK clock shows at that moment, written as if it were UTC
+  const p = {};
+  LONDON.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = parseInt(x.value, 10); });
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
+}
+function londonDay(ms) { return new Date(londonWall(ms)).toISOString().slice(0, 10); }
+function fromLondon(wall) {
+  const guess = wall - (londonWall(wall) - wall);
+  return wall - (londonWall(guess) - guess);
+}
+
+/* Shortcuts writes a date the way the phone shows it ("27 Dec 2026 at 23:14"), or as ISO 8601
+   if you choose that. This reads both. A time with no zone is UK time. */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function phoneTime(s) {
+  if (/T\d{2}:\d{2}\S*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const t = Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    return isNaN(t) ? null : t;
+  }
+  const clock = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]\.?m)?/i.exec(s);
+  if (!clock) return null;
+  let m, y, mo, d;
+  if ((m = /(\d{4})-(\d{2})-(\d{2})/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = /(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/.exec(s))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else if ((m = /(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})/i.exec(s))) { d = +m[1]; mo = MONTHS.indexOf(m[2].toLowerCase()) + 1; y = +m[3]; }
+  else if ((m = /([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i.exec(s))) { mo = MONTHS.indexOf(m[1].toLowerCase()) + 1; d = +m[2]; y = +m[3]; }
+  else return null;
+  if (y < 100) y += 2000;
+  let h = +clock[1];
+  if (clock[4]) h = h % 12 + (/^p/i.test(clock[4]) ? 12 : 0);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || +clock[2] > 59) return null;
+  return fromLondon(Date.UTC(y, mo - 1, d, h, +clock[2], +(clock[3] || 0)));
+}
+
+/* A Shortcut sends a list as text, one item per line. */
+function linesOf(v) {
+  if (v === null || v === undefined) return [];
+  return (Array.isArray(v) ? v : String(v).split(/\r?\n/))
+    .map(function (x) { return String(x).replace(/[\u00a0\u202f]/g, " ").trim(); }).filter(Boolean);
+}
+
+/* The average of the readings, or null if there aren't any. "odd" is set when most of them can't be
+   real, which is what happens if the Shortcut groups them: Shortcuts then adds the readings together. */
+function averageOf(v, low, high) {
+  const nums = [];
+  linesOf(v).forEach(function (s) {
+    const m = /\d[\d,]*(?:\.\d+)?/.exec(s);
+    if (m) nums.push(parseFloat(m[0].replace(/,/g, "")));
+  });
+  const good = nums.filter(function (n) { return n >= low && n <= high; });
+  if (!nums.length) return { avg: null, odd: null };
+  if (good.length < nums.length / 2) return { avg: null, odd: nums.find(function (n) { return n < low || n > high; }) };
+  return { avg: Math.round(good.reduce(function (a, b) { return a + b; }, 0) / good.length * 10) / 10, odd: null };
+}
+function asPercent(v) { // some phones send 0.97 for 97%
+  return linesOf(v).map(function (s) { const n = parseFloat(s); return n > 0 && n <= 1 ? n * 100 : s; });
+}
+
+const STAGE_CODES = ["bed", "asleep", "awake", "light", "deep", "rem"]; // Apple Health's own numbers, 0 to 5
+function stageOf(s) {
+  if (/^[0-5]$/.test(s)) return STAGE_CODES[+s];
+  if (/awake/i.test(s)) return "awake";
+  if (/bed/i.test(s)) return "bed";
+  if (/rem/i.test(s)) return "rem";
+  if (/deep/i.test(s)) return "deep";
+  if (/core|light/i.test(s)) return "light";
+  if (/asleep|unspecified/i.test(s)) return "asleep";
+  return null;
+}
+function minutesCovered(list) { // time covered by at least one sample, so overlaps count once
+  let total = 0, end = -Infinity;
+  list.forEach(function (s) {
+    if (s.end > end) { total += s.end - Math.max(s.start, end); end = s.end; }
+  });
+  return Math.round(total / 60000);
+}
+
+/* The last proper sleep. With shifts that can be a morning or an afternoon, so this looks for
+   the most recent sleep of 3 hours or more rather than for a time of night. If there have only
+   been naps, it's the longest one. */
+function lastSleep(samples, now) {
+  const sleeps = [];
+  samples.filter(function (s) { return s.stage !== "bed" && s.end > s.start; })
+    .sort(function (a, b) { return a.start - b.start; })
+    .forEach(function (s) {
+      const cur = sleeps[sleeps.length - 1];
+      if (cur && s.start - cur.end < SAME_SLEEP) { cur.list.push(s); cur.end = Math.max(cur.end, s.end); }
+      else sleeps.push({ end: s.end, list: [s] });
+    });
+  const done = [];
+  sleeps.forEach(function (x) {
+    const only = function (stage) { return x.list.filter(function (s) { return s.stage === stage; }); };
+    const asleep = x.list.filter(function (s) { return s.stage !== "awake"; });
+    if (!asleep.length) return;
+    const end = Math.max.apply(null, asleep.map(function (s) { return s.end; }));
+    if (now - end >= SLEEP_FRESH) return;
+    done.push({ start: asleep[0].start, end: end, asleep: minutesCovered(asleep), deep: minutesCovered(only("deep")),
+      rem: minutesCovered(only("rem")), light: minutesCovered(only("light")), awake: minutesCovered(only("awake")) });
+  });
+  if (!done.length) return null;
+  const main = done.filter(function (x) { return x.asleep >= MAIN_SLEEP_MINS; });
+  return main.length ? main[main.length - 1] : done.reduce(function (a, b) { return b.asleep > a.asleep ? b : a; });
+}
+
+/* Turns what the Shortcut sent into one set of readings. Anything wrong is explained in "note". */
+function readRing(f, now) {
+  const notes = [];
+  const heart = averageOf(f.heart, 25, 230);
+  const oxygen = averageOf(asPercent(f.oxygen), 50, 100);
+  const group = ", which can't be right. In the Shortcut, set Group By to None in Find Health Samples.";
+  if (heart.odd !== null) notes.push("Heart rate came through as " + Math.round(heart.odd) + group);
+  if (oxygen.odd !== null) notes.push("Oxygen came through as " + Math.round(oxygen.odd) + "%" + group);
+
+  let sleep = null;
+  const starts = linesOf(f.sleepstart), ends = linesOf(f.sleepend), stages = linesOf(f.sleepstage);
+  if (starts.length !== ends.length || starts.length !== stages.length) {
+    notes.push("Sleep didn't come through properly: " + starts.length + " start times, " + ends.length + " end times and " +
+      stages.length + " stages. Check the three sleep fields in the Shortcut.");
+  } else if (starts.length) {
+    const samples = [];
+    let odd = "";
+    starts.forEach(function (s, i) {
+      const a = phoneTime(s), b = phoneTime(ends[i]), stage = stageOf(stages[i]);
+      if (a !== null && b !== null && stage) samples.push({ start: a, end: b, stage: stage });
+      else odd = odd || (a === null ? s : b === null ? ends[i] : stages[i]);
+    });
+    if (samples.length) sleep = lastSleep(samples, now);
+    else notes.push("Sleep came through in a form Hub can't read, such as \u201c" + str(odd, 40) + "\u201d.");
+  }
+  return { at: now, day: londonDay(now), heart: heart.avg, oxygen: oxygen.avg, sleep: sleep, note: notes.join(" ") };
+}
+
+function ringView(now) {
+  if (!RING_KEY) return { status: "not_configured" };
+  const r = ring.last;
+  if (!r) return { status: "waiting", problem: ring.problem };
+  return { status: "ok", problem: ring.problem, at: r.at, day: r.day, heart: r.heart, oxygen: r.oxygen,
+    sleep: r.sleep && now - r.sleep.end < SLEEP_FRESH ? r.sleep : null, note: r.note || "" };
+}
+
+function readBody(req, max) {
+  return new Promise(function (resolve, reject) {
+    const chunks = [];
+    let size = 0;
+    req.on("data", function (c) {
+      size += c.length;
+      if (size <= max) chunks.push(c);
+      else reject(new Error("too big"));
+    });
+    req.on("end", function () { resolve(Buffer.concat(chunks).toString("utf8")); });
+    req.on("error", reject);
+  });
+}
+function sameKey(a, b) {
+  const h = function (s) { return crypto.createHash("sha256").update(String(s)).digest(); };
+  return crypto.timingSafeEqual(h(a), h(b));
+}
+
+/* The reply's message shows up in the Shortcuts app, and the last problem shows on the Ring tile. */
+async function ringReceived(req, res) {
+  const refuse = function (status, message) {
+    ring.problem = { at: Date.now(), message: message };
+    log("Ring: " + message);
+    return json(req, res, status, { ok: false, message: message });
+  };
+  if (!RING_KEY) return json(req, res, 503, { ok: false, message: "The ring isn't switched on yet. Run install.sh on the droplet again." });
+  let sent;
+  try { sent = await readBody(req, RING_MAX_BODY); }
+  catch (e) { return refuse(413, "The Shortcut sent too much at once. Check that Start Date is today for heart rate and blood oxygen."); }
+  let body = null;
+  try { body = JSON.parse(sent); } catch (e) { /* handled below */ }
+  if (!body || typeof body !== "object") return refuse(400, "The Shortcut didn't send JSON. In Get Contents of URL, set Request Body to JSON.");
+  const f = Object.create(null); // "Sleep Start", "sleepStart" and "sleep start" are all the same field
+  Object.keys(body).forEach(function (k) { f[k.toLowerCase().replace(/[^a-z]/g, "")] = body[k]; });
+  if (!sameKey(String(f.key || "").trim(), RING_KEY)) return refuse(401, "The key in the Shortcut doesn't match. Copy it again from the Ring tile's setup steps.");
+
+  const r = readRing(f, Date.now());
+  if (r.heart === null && r.oxygen === null && !r.sleep) {
+    return refuse(422, r.note || "The Shortcut ran but sent no readings. Check that RingConn is allowed to write to Apple Health and that the Shortcut is allowed to read it.");
+  }
+  saveRing(r);
+  ring.last = r;
+  ring.problem = null;
+  const got = [r.heart !== null ? "heart rate" : "", r.oxygen !== null ? "oxygen" : "", r.sleep ? "sleep" : ""].filter(Boolean);
+  return json(req, res, 200, { ok: true, message: "Hub has your " + got.join(", ") + "." + (r.note ? " " + r.note : "") });
+}
+
 /* ---------- web server ---------- */
 function corsHeaders(req) {
   const origin = String(req.headers.origin || "").replace(/\/+$/, "");
@@ -345,9 +567,10 @@ async function handle(req, res) {
   const p = u.pathname;
   if (req.method === "OPTIONS") { res.writeHead(204, corsHeaders(req)); return res.end(); }
   if (p === "/healthz") return json(req, res, 200, { ok: true, version: VERSION });
-  if (req.method !== "GET") return json(req, res, 405, { error: "method" });
   const ip = String(req.headers["x-real-ip"] || req.socket.remoteAddress || "");
   if (limited(ip)) return json(req, res, 429, { error: "slow_down" });
+  if (p === "/api/ring" && req.method === "POST") return ringReceived(req, res);
+  if (req.method !== "GET") return json(req, res, 405, { error: "method" });
 
   if (p === "/api/status") {
     return json(req, res, 200, {
@@ -384,10 +607,14 @@ async function handle(req, res) {
     }
   }
 
+  if (p === "/api/ring") return json(req, res, 200, ringView(Date.now()));
+  if (p === "/api/ring/setup") return json(req, res, 200, { key: RING_KEY });
+
   return json(req, res, 404, { error: "not_found" });
 }
 
 if (require.main === module) {
+  loadRing();
   const server = http.createServer(function (req, res) {
     handle(req, res).catch(function (e) {
       log("Error:", e && e.stack || e);
@@ -405,4 +632,5 @@ if (require.main === module) {
   getCerts(false).catch(function (e) { log(e.message); });
 }
 
-module.exports = { verifyIdToken, stationFrom, dieselFrom, dieselNear, milesBetween, shoppingList, refreshFuel, fuel, handle };
+module.exports = { verifyIdToken, stationFrom, dieselFrom, dieselNear, milesBetween, shoppingList, refreshFuel, fuel,
+  phoneTime, averageOf, lastSleep, readRing, londonDay, handle };

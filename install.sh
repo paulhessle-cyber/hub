@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Hub helper installer for the droplet (diesel prices + Two-Do shopping list).
+# Hub helper installer for the droplet (diesel prices, Two-Do shopping list, ring readings).
 #
 #   sudo bash install.sh                 first install, and every update after
 #   sudo bash install.sh --fuel-keys     add or change the Fuel Finder keys
 #   sudo bash install.sh --domain hub.example.co.uk --port 8751
 #
-# Safe to run again: it keeps your keys and https certificate.
+# Safe to run again: it keeps your keys, ring readings and https certificate.
 set -euo pipefail
 
 DOMAIN="hub.screaminge.co.uk"
@@ -13,6 +13,7 @@ PORT="8750"
 APP_DIR="/opt/hub"
 KEY_DIR="/etc/hub"
 KEY_FILE="$KEY_DIR/fuel.env"
+RING_FILE="$KEY_DIR/ring.env"
 TWODO_DATA="/var/lib/twodo/data.json"
 SERVICE="hub"
 ASK_KEYS=0
@@ -74,7 +75,7 @@ install -m 644 "$SRC/server.js" "$APP_DIR/server.js"
 ok "Copied to $APP_DIR"
 
 # ---------------------------------------------------------------------------
-bold "3/6  Fuel Finder keys"
+bold "3/6  Keys"
 mkdir -p "$KEY_DIR"
 chmod 700 "$KEY_DIR"
 if [ ! -s "$KEY_FILE" ] || [ "$ASK_KEYS" -eq 1 ]; then
@@ -95,8 +96,20 @@ if [ ! -s "$KEY_FILE" ] || [ "$ASK_KEYS" -eq 1 ]; then
   fi
   unset FID FSEC
 else
-  ok "Keeping your saved keys (to change them: sudo bash install.sh --fuel-keys)"
+  ok "Keeping your saved Fuel Finder keys (to change them: sudo bash install.sh --fuel-keys)"
 fi
+
+# The iPhone Shortcut that sends in the ring readings signs in with this key. It's made once and kept.
+if grep -Eq '^RING_KEY=[0-9a-f]{40}$' "$RING_FILE" 2>/dev/null; then
+  ok "Keeping your ring key"
+else
+  RKEY="$(od -An -N20 -tx1 /dev/urandom | tr -d ' \n')"
+  [ "${#RKEY}" -eq 40 ] || die "Couldn't make a key for the ring."
+  ( umask 077; printf 'RING_KEY=%s\n' "$RKEY" > "$RING_FILE" )
+  unset RKEY
+  ok "Made a key for the ring (Hub shows it in the Ring tile's setup steps)"
+fi
+chmod 600 "$RING_FILE"
 
 # ---------------------------------------------------------------------------
 bold "4/6  Background service"
@@ -107,7 +120,7 @@ if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$PORT\$"; then
 fi
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
-Description=Hub helper (diesel prices and shopping list)
+Description=Hub helper (diesel prices, shopping list and ring readings)
 After=network-online.target
 Wants=network-online.target
 
@@ -119,7 +132,11 @@ Environment=HOST=127.0.0.1
 Environment=FIREBASE_PROJECT=shared-rota
 Environment=ALLOWED_ORIGINS=https://paulhessle-cyber.github.io
 Environment=TWODO_DATA=$TWODO_DATA
+Environment=RING_DATA=/var/lib/hub/ring.json
 EnvironmentFile=-$KEY_FILE
+EnvironmentFile=-$RING_FILE
+StateDirectory=hub
+StateDirectoryMode=0700
 ExecStart=$NODE_BIN $APP_DIR/server.js
 Restart=always
 RestartSec=3
@@ -158,7 +175,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
-    client_max_body_size 16k;
+    client_max_body_size 128k;
 
     location / {
         proxy_pass http://127.0.0.1:$PORT;
@@ -172,6 +189,7 @@ server {
 EOF
 else
   sed -i -E "s#proxy_pass http://127\.0\.0\.1:[0-9]+;#proxy_pass http://127.0.0.1:$PORT;#g" "$CONF"
+  sed -i -E "s#client_max_body_size 16k;#client_max_body_size 128k;#g" "$CONF"   # room for a day of ring readings
   grep -q "server_name $DOMAIN;" "$CONF" || note "$CONF was set up for a different address. Delete it and run this again to switch to $DOMAIN."
 fi
 ln -sf "$CONF" "/etc/nginx/sites-enabled/$SERVICE"
@@ -230,6 +248,6 @@ fi
 
 bold "All done"
 echo "  Check it:       curl https://$DOMAIN/api/status"
-echo "  Update later:   cd $(dirname "$SRC") && git pull && sudo bash server/install.sh"
-echo "  Fuel keys:      sudo bash server/install.sh --fuel-keys"
+echo "  Update later:   cd $SRC && git pull && sudo bash install.sh"
+echo "  Fuel keys:      cd $SRC && sudo bash install.sh --fuel-keys"
 echo "  Logs:           journalctl -u $SERVICE -n 50"
