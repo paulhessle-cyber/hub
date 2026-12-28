@@ -496,7 +496,7 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
 <script>
 "use strict";
-const VERSION = "3.0";
+const VERSION = "3.1";
 const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
 const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
 const TWODO_URL = "https://twodo.screaminge.co.uk";
@@ -1362,13 +1362,20 @@ function ringSetup(d) {
         ]),
         copyRow(host + "/api/ring", API + "/api/ring"),
         el("span", { class: "small", text: "Leave Group By on None in all three. Otherwise iOS adds the readings together instead of listing them." })),
-      step(b("In that last action, "), "show the extra options. Set Method to POST and Request Body to JSON, then add six Text fields. After you put a variable in, tap it to choose the part you need.",
+      step(b("Open that last action's settings. "), "Tap the blue arrow next to the address, then set these from the top down.",
         el("dl", { class: "fieldlist" }, [
-          ...field("key", "the key below"), ...field("heart", "Heart › Value"), ...field("oxygen", "Oxygen › Value"),
+          ...field("Method", "POST"), ...field("Headers", "leave empty"), ...field("Request Body", "JSON"),
+        ]),
+        el("span", { class: "small", text: "Request Body only appears once Method is POST." })),
+      step(b("Add six fields under Request Body. "), "For each one, tap Add new field and choose Text. The name goes on the left, and this goes on the right.",
+        el("dl", { class: "fieldlist" }, [
+          ...field("key", "your key, copied from below"), ...field("heart", "Heart › Value"), ...field("oxygen", "Oxygen › Value"),
           ...field("sleep start", "Sleep › Start Date"), ...field("sleep end", "Sleep › End Date"), ...field("sleep stage", "Sleep › Value"),
         ]),
+        el("span", { class: "small", text: "To choose Value, Start Date or End Date, put the variable in and then tap it." }),
         ringKey ? copyRow("Key " + "•".repeat(10) + ringKey.slice(-4), ringKey) : el("div", { class: "foot", text: "Getting your key…" })),
-      step(b("Run it once. "), "Allow each Health type, and choose Always Allow when it asks to send to " + host + ". Then come back here."),
+      step(b("Run it once. "), "Allow each Health type, and choose Always Allow when it asks to send to " + host + ". It should answer “Hub has your heart rate, oxygen, sleep.” Then come back here.",
+        el("span", { class: "small", text: "If it answers 400 Bad Request, the six fields are under Headers. Delete them there and add them under Request Body." })),
       step(b("Make it automatic: "), "give it an App automation. Pick an app or two you open most days, choose Is Opened, and turn off asking before it runs.",
         el("span", { class: "small", text: "In iOS 27, open the shortcut and tap Edit › Automation. Before that, use the Automation tab. Hub won't be in the list, because iOS leaves out web apps." })),
     ]),
