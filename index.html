@@ -240,6 +240,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .fieldlist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 8px 0 0; font-size: 14px; }
 .fieldlist dt { font-weight: 700; }
 .fieldlist dd { margin: 0; color: var(--ink-2); }
+.fieldlist .var { display: inline-block; margin-right: 6px; padding: 0 9px; border-radius: 8px; background: #E4EEFF; color: #1B55CF; font-weight: 600; }
 
 /* lists */
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -496,7 +497,7 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
 <script>
 "use strict";
-const VERSION = "3.1";
+const VERSION = "3.2";
 const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
 const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
 const TWODO_URL = "https://twodo.screaminge.co.uk";
@@ -1341,6 +1342,7 @@ function ringSetup(d) {
   const b = (t) => el("b", { text: t });
   const step = (...kids) => el("li", null, kids);
   const field = (name, what) => [el("dt", { text: name }), el("dd", { text: what })];
+  const varField = (name, variable, part) => [el("dt", { text: name }), el("dd", null, [el("span", { class: "var", text: variable }), "then " + part])];
   const host = API.replace("https://", "");
   return el("div", { class: "setup" }, [
     el("h3", { text: "Set up the iPhone Shortcut" }),
@@ -1364,18 +1366,18 @@ function ringSetup(d) {
         el("span", { class: "small", text: "Leave Group By on None in all three. Otherwise iOS adds the readings together instead of listing them." })),
       step(b("Open that last action's settings. "), "Tap the blue arrow next to the address, then set these from the top down.",
         el("dl", { class: "fieldlist" }, [
-          ...field("Method", "POST"), ...field("Headers", "leave empty"), ...field("Request Body", "JSON"),
+          ...field("Method", "POST"), ...field("Headers", "must be empty"), ...field("Request Body", "JSON"),
         ]),
-        el("span", { class: "small", text: "Request Body only appears once Method is POST." })),
-      step(b("Add six fields under Request Body. "), "For each one, tap Add new field and choose Text. The name goes on the left, and this goes on the right.",
+        el("span", { class: "small", text: "Request Body only appears once Method is POST. Tap Headers to check it, and delete any rows with the red minus, even blank ones." })),
+      step(b("Add six fields under Request Body. "), "For each one, tap Add new field, choose Text and type the name on the left. Your key goes on the right of the first. The other five need variables, which show as blue bubbles.",
+        el("span", { class: "small", text: "Don't type the variables in as words. Tap the box on the right, then tap the variable's name above the keyboard. Once the bubble is in, tap it and choose the part shown here." }),
         el("dl", { class: "fieldlist" }, [
-          ...field("key", "your key, copied from below"), ...field("heart", "Heart › Value"), ...field("oxygen", "Oxygen › Value"),
-          ...field("sleep start", "Sleep › Start Date"), ...field("sleep end", "Sleep › End Date"), ...field("sleep stage", "Sleep › Value"),
+          ...field("key", "your key, copied from below"), ...varField("heart", "Heart", "Value"), ...varField("oxygen", "Oxygen", "Value"),
+          ...varField("sleep start", "Sleep", "Start Date"), ...varField("sleep end", "Sleep", "End Date"), ...varField("sleep stage", "Sleep", "Value"),
         ]),
-        el("span", { class: "small", text: "To choose Value, Start Date or End Date, put the variable in and then tap it." }),
         ringKey ? copyRow("Key " + "•".repeat(10) + ringKey.slice(-4), ringKey) : el("div", { class: "foot", text: "Getting your key…" })),
       step(b("Run it once. "), "Allow each Health type, and choose Always Allow when it asks to send to " + host + ". It should answer “Hub has your heart rate, oxygen, sleep.” Then come back here.",
-        el("span", { class: "small", text: "If it answers 400 Bad Request, the six fields are under Headers. Delete them there and add them under Request Body." })),
+        el("span", { class: "small", text: "If it answers 400 Bad Request, there's still something in Headers." })),
       step(b("Make it automatic: "), "give it an App automation. Pick an app or two you open most days, choose Is Opened, and turn off asking before it runs.",
         el("span", { class: "small", text: "In iOS 27, open the shortcut and tap Edit › Automation. Before that, use the Automation tab. Hub won't be in the list, because iOS leaves out web apps." })),
     ]),

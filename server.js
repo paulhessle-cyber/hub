@@ -25,7 +25,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
 
-const VERSION = "2.0";
+const VERSION = "2.1";
 const PORT = parseInt(process.env.PORT || "8750", 10);
 const HOST = process.env.HOST || "127.0.0.1";
 const FIREBASE_PROJECT = process.env.FIREBASE_PROJECT || "shared-rota";
@@ -453,9 +453,27 @@ function lastSleep(samples, now) {
   return main.length ? main[main.length - 1] : done.reduce(function (a, b) { return b.asleep > a.asleep ? b : a; });
 }
 
+/* The setup steps copied out as words ("heart > value") instead of the variable itself. */
+function typedWords(v) {
+  const l = linesOf(v);
+  return l.length === 1 && (/[>\u203a]|\bvalue\b|\b(start|end) date\b/i.test(l[0]) || /^(heart|oxygen|sleep)$/i.test(l[0]));
+}
+function noNumbers(name, bubble, v) {
+  const l = linesOf(v);
+  if (!l.length || typedWords(v) || l.some(function (s) { return /\d/.test(s); })) return "";
+  return "\u201c" + name + "\u201d came through as \u201c" + str(l[0], 40) + "\u201d, with no number in it. In that field, tap the " + bubble + " bubble and choose Value.";
+}
+
 /* Turns what the Shortcut sent into one set of readings. Anything wrong is explained in "note". */
 function readRing(f, now) {
   const notes = [];
+  const typed = [["heart", "heart"], ["oxygen", "oxygen"], ["sleepstart", "sleep start"], ["sleepend", "sleep end"], ["sleepstage", "sleep stage"]]
+    .filter(function (n) { return typedWords(f[n[0]]); }).map(function (n) { return n[1]; });
+  if (typed.length) {
+    notes.push("Words are typed in where a variable should be: " + typed.join(", ") +
+      ". Delete the words and put the variable in, so it shows as a blue bubble.");
+  }
+  notes.push(noNumbers("heart", "Heart", f.heart), noNumbers("oxygen", "Oxygen", f.oxygen));
   const heart = averageOf(f.heart, 25, 230);
   const oxygen = averageOf(asPercent(f.oxygen), 50, 100);
   const group = ", which can't be right. In the Shortcut, set Group By to None in Find Health Samples.";
@@ -464,21 +482,23 @@ function readRing(f, now) {
 
   let sleep = null;
   const starts = linesOf(f.sleepstart), ends = linesOf(f.sleepend), stages = linesOf(f.sleepstage);
-  if (starts.length !== ends.length || starts.length !== stages.length) {
+  if (typed.some(function (n) { return /^sleep/.test(n); })) {
+    // already explained above
+  } else if (starts.length !== ends.length || starts.length !== stages.length) {
     notes.push("Sleep didn't come through properly: " + starts.length + " start times, " + ends.length + " end times and " +
       stages.length + " stages. Check the three sleep fields in the Shortcut.");
   } else if (starts.length) {
     const samples = [];
-    let odd = "";
+    let odd = null;
     starts.forEach(function (s, i) {
       const a = phoneTime(s), b = phoneTime(ends[i]), stage = stageOf(stages[i]);
       if (a !== null && b !== null && stage) samples.push({ start: a, end: b, stage: stage });
-      else odd = odd || (a === null ? s : b === null ? ends[i] : stages[i]);
+      else odd = odd || (a === null ? ["sleep start", s, "Start Date"] : b === null ? ["sleep end", ends[i], "End Date"] : ["sleep stage", stages[i], "Value"]);
     });
     if (samples.length) sleep = lastSleep(samples, now);
-    else notes.push("Sleep came through in a form Hub can't read, such as \u201c" + str(odd, 40) + "\u201d.");
+    else notes.push("\u201c" + odd[0] + "\u201d came through as \u201c" + str(odd[1], 40) + "\u201d, which Hub can't read. In that field, tap the Sleep bubble and choose " + odd[2] + ".");
   }
-  return { at: now, day: londonDay(now), heart: heart.avg, oxygen: oxygen.avg, sleep: sleep, note: notes.join(" ") };
+  return { at: now, day: londonDay(now), heart: heart.avg, oxygen: oxygen.avg, sleep: sleep, note: notes.filter(Boolean).join(" ") };
 }
 
 function ringView(now) {

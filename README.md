@@ -1,4 +1,4 @@
-# Hub 3.1
+# Hub 3.2
 
 One screen for the day: the weather for the next 3 days, the surf, diesel prices within 2 miles, what's on the rota, heart rate, oxygen and sleep from the ring, birthdays coming up, and what's on the shopping list.
 

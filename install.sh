@@ -168,6 +168,20 @@ if ! command -v nginx >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx >/dev/null
 fi
 CONF="/etc/nginx/sites-available/$SERVICE"
+SNIP="/etc/nginx/snippets/$SERVICE-refused.conf"
+BEFORE="$(mktemp)"
+[ ! -f "$CONF" ] || cp -p "$CONF" "$BEFORE"
+# A request nginx refuses never reaches the helper, so nginx has to explain it.
+mkdir -p /etc/nginx/snippets
+cat > "$SNIP" <<'EOF'
+# Hub: what to say when nginx refuses a request (written by install.sh)
+error_page 400 /hub-refused;
+location = /hub-refused {
+    internal;
+    default_type application/json;
+    return 400 '{"ok":false,"message":"The web server refused this before Hub saw it. In Get Contents of URL, open Headers and delete every row in there, even a blank one."}';
+}
+EOF
 if [ ! -f "$CONF" ]; then
   cat > "$CONF" <<EOF
 # Hub helper: $DOMAIN -> 127.0.0.1:$PORT (written by install.sh)
@@ -176,6 +190,7 @@ server {
     listen [::]:80;
     server_name $DOMAIN;
     client_max_body_size 128k;
+    include $SNIP;
 
     location / {
         proxy_pass http://127.0.0.1:$PORT;
@@ -190,12 +205,14 @@ EOF
 else
   sed -i -E "s#proxy_pass http://127\.0\.0\.1:[0-9]+;#proxy_pass http://127.0.0.1:$PORT;#g" "$CONF"
   sed -i -E "s#client_max_body_size 16k;#client_max_body_size 128k;#g" "$CONF"   # room for a day of ring readings
+  grep -qF "include $SNIP;" "$CONF" || sed -i -E "s#^([[:space:]]*)client_max_body_size 128k;#&\n\1include $SNIP;#" "$CONF"
   grep -q "server_name $DOMAIN;" "$CONF" || note "$CONF was set up for a different address. Delete it and run this again to switch to $DOMAIN."
 fi
 ln -sf "$CONF" "/etc/nginx/sites-enabled/$SERVICE"
 if ! nginx -t >/dev/null 2>&1; then
   nginx -t || true
-  die "nginx didn't accept the settings. The message above says why."
+  if [ -s "$BEFORE" ]; then cp -p "$BEFORE" "$CONF"; fi   # leave the web server as it was
+  die "nginx didn't accept the settings, so they've been put back. The message above says why."
 fi
 systemctl reload nginx 2>/dev/null || systemctl restart nginx
 ok "nginx passes $DOMAIN to the helper"
