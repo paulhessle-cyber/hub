@@ -497,7 +497,7 @@ a.rowlink { color: inherit; text-decoration: none; display: contents; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-auth-compat.min.js"></script>
 <script>
 "use strict";
-const VERSION = "3.2";
+const VERSION = "3.3";
 const API = "https://hub.screaminge.co.uk";            // the helper on the droplet
 const ROTA_URL = "https://paulhessle-cyber.github.io/SharedRota/";
 const TWODO_URL = "https://twodo.screaminge.co.uk";
@@ -1363,6 +1363,7 @@ function ringSetup(d) {
           step(b("Get Contents of URL: "), "paste this address"),
         ]),
         copyRow(host + "/api/ring", API + "/api/ring"),
+        el("span", { class: "small", text: "All three must start with Find. iOS can turn the second and third into Filter, which only searches the readings above it. If so, tap the bubble next to Filter and choose Clear." }),
         el("span", { class: "small", text: "Leave Group By on None in all three. Otherwise iOS adds the readings together instead of listing them." })),
       step(b("Open that last action's settings. "), "Tap the blue arrow next to the address, then set these from the top down.",
         el("dl", { class: "fieldlist" }, [
@@ -1406,15 +1407,19 @@ function renderRing() {
   }
 
   /* averages are for one day, so say so if the last ones to arrive were yesterday's */
-  const day = d.day === keyOf(new Date()) ? "avg today" : d.day === keyOf(addDays(new Date(), -1)) ? "yesterday" : "";
-  const reading = (v, unit) => day && v !== null ? [String(Math.round(v)), el("small", { text: unit })] : null;
-  const sub = (v) => day && v !== null ? day : "no reading";
+  const dayWord = (day) => day === keyOf(new Date()) ? "avg today" : day === keyOf(addDays(new Date(), -1)) ? "yesterday" : "";
+  const average = (k, unit) => {
+    const word = d[k] === null ? "" : dayWord(d[k + "Day"] || d.day);
+    return word ? { value: [String(Math.round(d[k])), el("small", { text: unit })], sub: word } : { value: null, sub: "no reading" };
+  };
+  const heart = average("heart", "bpm"), oxygen = average("oxygen", "%");
+  const missing = [heart.value ? "" : "heart rate", oxygen.value ? "" : "oxygen"].filter(Boolean).join(" or ");
   const z = d.sleep;
   const slept = z && [z.asleep >= 60 ? [String(Math.floor(z.asleep / 60)), el("small", { text: "h" }), " "] : [], String(z.asleep % 60), el("small", { text: "m" })].flat();
   const wokeToday = z && keyOf(new Date(z.end)) === keyOf(new Date());
   $("ringChips").replaceChildren(
-    ringChip("#FF7F7F", "heart", "Heart rate", reading(d.heart, "bpm"), sub(d.heart)),
-    ringChip("#5CC3FF", "drop", "Oxygen", reading(d.oxygen, "%"), sub(d.oxygen)),
+    ringChip("#FF7F7F", "heart", "Heart rate", heart.value, heart.sub),
+    ringChip("#5CC3FF", "drop", "Oxygen", oxygen.value, oxygen.sub),
     ringChip("#A99BFF", "moon", "Sleep", slept, z ? (wokeToday ? clockAt(z.start) + "–" + clockAt(z.end) : "until " + dayClock(z.end)) : "no reading"));
 
   const box = (label, v) => el("div", { class: "stat" }, [el("div", { class: "l", text: label }), el("div", { class: "v", text: hoursMins(v) })]);
@@ -1425,6 +1430,7 @@ function renderRing() {
     el("div", { class: "foot", text: "From your RingConn through Apple Health, sent " + ago(d.at) + "." }),
     old ? el("div", { class: "foot warn", text: "Nothing new for a while. Run the " + RING_SHORTCUT + " Shortcut once by hand, in case iOS is waiting for your permission." }) : null,
     d.note ? el("div", { class: "foot warn", text: d.note }) : null,
+    missing && !d.note && !old ? el("div", { class: "foot warn", text: "No " + missing + " came through. Check that part of the Shortcut starts with Find, not Filter, and that the Health app has readings since midnight." }) : null,
     ringProblem(d),
   ];
   kids.push(el("div", { class: "btnrow" }, [

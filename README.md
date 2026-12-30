@@ -1,4 +1,4 @@
-# Hub 3.2
+# Hub 3.3
 
 One screen for the day: the weather for the next 3 days, the surf, diesel prices within 2 miles, what's on the rota, heart rate, oxygen and sleep from the ring, birthdays coming up, and what's on the shopping list.
 
@@ -53,6 +53,7 @@ The Ring tile shows today's average heart rate and blood oxygen, and your last p
 **To set it up:** update the helper (see below), then open the Ring tile in Hub and follow the steps. It gives you the address and key to copy.
 
 - **When it updates:** whenever the Shortcut runs. Its automation can run when you open an app you use a lot, and the tile has an **Update now** button. A set time of day doesn't work well, because iPhones lock Health data when they're locked.
+- **Averages:** heart rate and oxygen count from midnight. Until the first readings of the day arrive, the tile keeps yesterday's and says so.
 - **Sleep:** this is the most recent sleep of 3 hours or more, whatever the time of day, so it's right after a night shift too. If you're up for less than 3 hours in the middle, it still counts as one sleep. Time awake isn't counted.
 - **Where it's kept:** only the latest set of readings, in `/var/lib/hub/ring.json` on the droplet. Nothing goes on GitHub.
 - **Who can see it:** the tile only shows when "This phone is" is set to Paul. That hides it but doesn't lock it, because the SharedRota login is shared.

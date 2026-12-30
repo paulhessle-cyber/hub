@@ -25,7 +25,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
 
-const VERSION = "2.1";
+const VERSION = "2.2";
 const PORT = parseInt(process.env.PORT || "8750", 10);
 const HOST = process.env.HOST || "127.0.0.1";
 const FIREBASE_PROJECT = process.env.FIREBASE_PROJECT || "shared-rota";
@@ -501,11 +501,25 @@ function readRing(f, now) {
   return { at: now, day: londonDay(now), heart: heart.avg, oxygen: oxygen.avg, sleep: sleep, note: notes.filter(Boolean).join(" ") };
 }
 
+/* Just after midnight there's often nothing for today yet, so hold on to the last averages rather than
+   going blank. Each one remembers its own day, so the app can say when it's yesterday's. */
+function keepLast(r, prev) {
+  ["heart", "oxygen"].forEach(function (k) {
+    r[k + "Day"] = r.day;
+    if (r[k] === null && prev && typeof prev[k] === "number") {
+      r[k] = prev[k];
+      r[k + "Day"] = prev[k + "Day"] || prev.day;
+    }
+  });
+  if (!r.sleep && prev && prev.sleep) r.sleep = prev.sleep;   // ringView drops it once it's too old
+}
+
 function ringView(now) {
   if (!RING_KEY) return { status: "not_configured" };
   const r = ring.last;
   if (!r) return { status: "waiting", problem: ring.problem };
-  return { status: "ok", problem: ring.problem, at: r.at, day: r.day, heart: r.heart, oxygen: r.oxygen,
+  return { status: "ok", problem: ring.problem, at: r.at, day: r.day,
+    heart: r.heart, heartDay: r.heartDay || r.day, oxygen: r.oxygen, oxygenDay: r.oxygenDay || r.day,
     sleep: r.sleep && now - r.sleep.end < SLEEP_FRESH ? r.sleep : null, note: r.note || "" };
 }
 
@@ -549,11 +563,14 @@ async function ringReceived(req, res) {
   if (r.heart === null && r.oxygen === null && !r.sleep) {
     return refuse(422, r.note || "The Shortcut ran but sent no readings. Check that RingConn is allowed to write to Apple Health and that the Shortcut is allowed to read it.");
   }
+  const got = [r.heart !== null ? "heart rate" : "", r.oxygen !== null ? "oxygen" : "", r.sleep ? "sleep" : ""].filter(Boolean);
+  const blank = [linesOf(f.heart).length ? "" : "heart rate", linesOf(f.oxygen).length ? "" : "oxygen"].filter(Boolean);
+  keepLast(r, ring.last);
   saveRing(r);
   ring.last = r;
   ring.problem = null;
-  const got = [r.heart !== null ? "heart rate" : "", r.oxygen !== null ? "oxygen" : "", r.sleep ? "sleep" : ""].filter(Boolean);
-  return json(req, res, 200, { ok: true, message: "Hub has your " + got.join(", ") + "." + (r.note ? " " + r.note : "") });
+  return json(req, res, 200, { ok: true, message: "Hub has your " + got.join(", ") + "." + (r.note ? " " + r.note : "") +
+    (blank.length ? " No " + blank.join(" or ") + " came through. Check that part of the Shortcut starts with Find, not Filter, and that the Health app has readings since midnight." : "") });
 }
 
 /* ---------- web server ---------- */
